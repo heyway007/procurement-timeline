@@ -109,7 +109,7 @@ export function adjustMilestone(
       if (isSelectableDocumentReviewMilestone(item)) {
         milestone.workingDaysToNext = DOCUMENT_REVIEW_WINDOW_WORKING_DAYS;
       } else if (isSelectableNegotiationMilestone(item)) {
-        milestone.workingDaysToNext = NEGOTIATION_WINDOW_WORKING_DAYS;
+        milestone.workingDaysToNext = options.negotiationWindowWorkingDays ?? NEGOTIATION_WINDOW_WORKING_DAYS;
       }
     }
     return milestone;

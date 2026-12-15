@@ -145,7 +145,7 @@ describe("TimelineDetail", () => {
     expect(swalFire).not.toHaveBeenCalled();
   });
 
-  it.each([3, 6, 9, 13])("renders a collapsed non-SLA date range at stage %s as one date", (order) => {
+  it.each([3, 6, 9, 14])("renders a collapsed non-SLA date range at stage %s as one date", (order) => {
     const project = { ...projectFixture(), projectStatusType: "SLA_NON_COMPLIANT" as const };
     const step = project.steps[order - 1];
     step.workingDaysToNext = 0;
@@ -187,11 +187,11 @@ describe("TimelineDetail", () => {
     }
   });
 
-  it("renders all 13 procurement milestones and process end", () => {
+  it("renders all 14 procurement milestones and process end", () => {
     render(<TimelineDetail projectId="project-1" initialProject={projectFixture()} />);
 
-    expect(screen.getAllByTestId("timeline-step")).toHaveLength(13);
-    expect(screen.getAllByText(/39 วันทำการ/)).not.toHaveLength(0);
+    expect(screen.getAllByTestId("timeline-step")).toHaveLength(14);
+    expect(screen.getAllByText(/40 วันทำการ/)).not.toHaveLength(0);
     expect(screen.getByTestId("print-owner")).not.toHaveClass("print-hidden");
     expect(screen.getByTestId("print-owner")).toHaveTextContent("คุณสมชาย");
     expect(screen.getByTestId("print-department")).toHaveTextContent("ฝ่ายบริหาร");
@@ -222,7 +222,7 @@ describe("TimelineDetail", () => {
     expect(departmentStat?.querySelector("strong")).toHaveClass("break-words", "whitespace-normal");
     expect(screen.getByTestId("print-budget")).not.toHaveTextContent("29,000,000.00");
     expect(screen.getByTestId("print-budget")).toHaveTextContent("10,000,001–50,000,000 บาท");
-    expect(screen.getByTestId("print-total-days")).toHaveTextContent("39 วันทำการ");
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("40 วันทำการ");
     expect(screen.getByTestId("print-status")).toHaveTextContent("เป็นไปตาม SLA");
     expect(within(screen.getByTestId("print-header")).queryByText("วันที่เริ่มลงนามในสัญญาได้")).not.toBeInTheDocument();
     expect(screen.getAllByText("วันที่เริ่มลงนามในสัญญาได้")).not.toHaveLength(0);
@@ -466,9 +466,9 @@ describe("TimelineDetail", () => {
     expect(screen.getByTestId("print-header")).toHaveClass("timeline-summary-header");
     expect(screen.getByTestId("timeline-summary")).toHaveClass("timeline-summary", "print-hidden");
     expect(screen.getByTestId("print-header").querySelector(".print-summary")).toBeInTheDocument();
-    expect(screen.getAllByTestId("timeline-step-icon")).toHaveLength(13);
-    expect(screen.getAllByTestId("timeline-step-details")).toHaveLength(13);
-    expect(screen.getAllByTestId("timeline-step-tooltip")).toHaveLength(13);
+    expect(screen.getAllByTestId("timeline-step-icon")).toHaveLength(14);
+    expect(screen.getAllByTestId("timeline-step-details")).toHaveLength(14);
+    expect(screen.getAllByTestId("timeline-step-tooltip")).toHaveLength(14);
     expect(screen.getAllByTestId("timeline-step-tooltip").every((tooltip) => tooltip.hasAttribute("hidden"))).toBe(true);
     expect(screen.getByTestId("timeline-summary").querySelectorAll("svg[data-icon]")).toHaveLength(4);
     expect(screen.getByTestId("timeline-summary")).toHaveClass("lg:grid-cols-[auto_auto_auto_auto]", "lg:justify-between");
@@ -530,18 +530,23 @@ describe("TimelineDetail", () => {
       ["ตรวจสอบเอกสารเสนอราคา"],
       ["กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", "เลือกวันใดวันหนึ่ง"],
       ["คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา"],
+      ["จัดทำเอกสาร", "รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม"],
       ["จัดทำเอกสาร", "รายงานผลพิจารณา • ประกาศผู้ชนะ"],
       ["ประกาศผู้ชนะการเสนอราคา", "บนเว็บไซต์กรมบัญชีกลาง (e-GP)"],
       ["ระยะเวลาอุทธรณ์", "ติดต่อให้ผู้รับจ้างนำส่งเอกสารเพื่อทำสัญญาและวางหลักประกันสัญญา"],
     ] as const;
 
-    screen.getAllByTestId("timeline-step").forEach((row, index) => {
+    const rows = screen.getAllByTestId("timeline-step");
+    expect(rows).toHaveLength(expected.length);
+    rows.forEach((row, index) => {
       const [title, subtitle] = expected[index];
       expect(within(row).getByText(title)).toHaveClass("text-lg", "font-semibold");
       if (subtitle) {
         expect(within(row).getAllByText(subtitle)[0]).toHaveClass("text-sm", "text-slate-500");
       }
     });
+    expect(within(rows[9]).getAllByText("2 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[10]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
   });
 
   it("uses the same document title and subtitle hierarchy for small-budget steps", () => {
@@ -551,7 +556,8 @@ describe("TimelineDetail", () => {
     expect(within(rows[1]).getByText("ประกาศประกวดราคา")).toHaveClass("text-lg", "font-semibold");
     expect(within(rows[1]).getAllByText("บนเว็บไซต์กรมบัญชีกลาง (e-GP)")[0]).toHaveClass("text-sm", "text-slate-500");
     expect(within(rows[7]).getByText("จัดทำเอกสาร")).toHaveClass("text-lg", "font-semibold");
-    expect(within(rows[7]).getAllByText("รายงานผลพิจารณา • ประกาศผู้ชนะ")[0]).toHaveClass("text-sm", "text-slate-500");
+    expect(within(rows[7]).getAllByText("รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม")[0]).toHaveClass("text-sm", "text-slate-500");
+    expect(within(rows[8]).getAllByText("รายงานผลพิจารณา • ประกาศผู้ชนะ")[0]).toHaveClass("text-sm", "text-slate-500");
   });
 
   it("renders and immediately saves the bid submission time dropdown", async () => {
@@ -606,7 +612,7 @@ describe("TimelineDetail", () => {
     const rows = screen.getAllByTestId("timeline-step");
     expect(within(rows[2]).getByText("วันจันทร์ 13 ก.ค. 2569 - วันพุธ 15 ก.ค. 2569")).toBeInTheDocument();
     expect(within(rows[5]).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันพุธ 29 ก.ค. 2569")).toBeInTheDocument();
-    expect(within(rows[12]).getByText("วันพุธ 19 ส.ค. 2569 - วันพฤหัสบดี 27 ส.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[13]).getByText("วันพฤหัสบดี 20 ส.ค. 2569 - วันศุกร์ 28 ส.ค. 2569")).toBeInTheDocument();
     expect(within(rows[1]).getByText("วันศุกร์ 10 ก.ค. 2569")).toBeInTheDocument();
   });
 
@@ -633,13 +639,16 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId="project-1" initialProject={smallBudgetProjectFixture()} />);
 
     const rows = screen.getAllByTestId("timeline-step");
-    expect(rows).toHaveLength(10);
-    expect(screen.getByTestId("print-total-days")).toHaveTextContent("31 วันทำการ");
+    expect(rows).toHaveLength(11);
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("32 วันทำการ");
     expect(within(rows[0]).getAllByText("4 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
     expect(within(rows[1]).getByText("วันศุกร์ 10 ก.ค. 2569")).toBeInTheDocument();
     expect(within(rows[2]).getByText("วันจันทร์ 13 ก.ค. 2569 - วันศุกร์ 17 ก.ค. 2569")).toBeInTheDocument();
-    expect(within(rows[6]).getByText("วันจันทร์ 27 ก.ค. 2569 - วันพฤหัสบดี 30 ก.ค. 2569")).toBeInTheDocument();
-    expect(within(rows[9]).getByText("วันศุกร์ 7 ส.ค. 2569 - วันจันทร์ 17 ส.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[6]).getByText("วันจันทร์ 27 ก.ค. 2569 - วันอังคาร 28 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[6]).getAllByText("2 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[7]).getByText("วันพุธ 29 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[7]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[10]).getByText("วันจันทร์ 10 ส.ค. 2569 - วันอังคาร 18 ส.ค. 2569")).toBeInTheDocument();
     expect(rows[1]).not.toHaveTextContent(" - ");
     expect(rows[7]).not.toHaveTextContent(" - ");
   });
@@ -732,13 +741,16 @@ describe("TimelineDetail", () => {
     expect(table.getByText("วันจันทร์ 3 ส.ค. 2569")).toBeInTheDocument();
   });
 
-  it("shows the default negotiation window as three working days", () => {
+  it("shows two working days for negotiation and three for document preparation", () => {
     render(<TimelineDetail projectId="project-1" initialProject={selectiveMethodProjectFixture()} />);
 
     const rows = screen.getAllByTestId("timeline-step");
-    expect(within(rows[8]).getByText("วันพุธ 29 ก.ค. 2569 - วันศุกร์ 31 ก.ค. 2569")).toBeInTheDocument();
-    expect(within(rows[8]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
-    expect(within(rows[9]).getByText("วันจันทร์ 3 ส.ค. 2569")).toBeInTheDocument();
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("32 วันทำการ");
+    expect(within(rows[8]).getByText("วันพุธ 29 ก.ค. 2569 - วันพฤหัสบดี 30 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[8]).getAllByText("2 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[9]).getByText("วันศุกร์ 31 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[9]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[10]).getByText("วันพุธ 5 ส.ค. 2569")).toBeInTheDocument();
   });
 
   it("keeps the default document review window as two working days", () => {
@@ -952,7 +964,7 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId="project-1" initialProject={shortened} />);
 
     expect(screen.getByTestId("print-total-days")).toHaveTextContent(
-      "36 วันทำการ",
+      "37 วันทำการ",
     );
     expect(screen.getByTestId("print-status")).toHaveTextContent("ไม่เป็นไปตาม SLA");
   });

@@ -5,6 +5,11 @@ import { DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, NEGOTIATION_WINDOW_WORKING_DAYS } 
 
 export const APPROVED_TEMPLATE_KEY = "procurement-29m-v1";
 
+export const COMMITTEE_REPORT_DOCUMENTS = {
+  workingDaysToNext: 3,
+  label: "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม",
+} satisfies Omit<TemplateStep, "order">;
+
 export const APPROVED_TEMPLATE_STEPS = [
   {
     order: 1,
@@ -57,22 +62,26 @@ export const APPROVED_TEMPLATE_STEPS = [
   },
   {
     order: 10,
-    workingDaysToNext: 4,
+    workingDaysToNext: NEGOTIATION_WINDOW_WORKING_DAYS,
     label: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ + ต่อรองราคา",
   },
   {
     order: 11,
+    ...COMMITTEE_REPORT_DOCUMENTS,
+  },
+  {
+    order: 12,
     workingDaysToNext: 4,
     label:
       "จัดทำเอกสารรายงานผลการพิจารณา + ประกาศผู้ชนะ",
   },
   {
-    order: 12,
+    order: 13,
     workingDaysToNext: 1,
     label: "ประกาศผู้ชนะบนเว็บไซต์",
   },
   {
-    order: 13,
+    order: 14,
     workingDaysToNext: 7,
     label:
       "ระยะเวลาอุทธรณ์และติดต่อให้ผู้รับจ้างนำส่งเอกสารเพื่อทำสัญญาและวางหลักประกันสัญญา",
@@ -83,7 +92,7 @@ export const APPROVED_TEMPLATE_STEPS = [
 const NON_SLA_DOCUMENT_PREPARATION_LABELS = new Set<string>([
   APPROVED_TEMPLATE_STEPS[0].label,
   APPROVED_TEMPLATE_STEPS[3].label,
-  APPROVED_TEMPLATE_STEPS[10].label,
+  APPROVED_TEMPLATE_STEPS[11].label,
 ]);
 
 export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
@@ -96,7 +105,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
   { order: 8, workingDaysToNext: 2, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันใดวันหนึ่ง" },
   { order: 9, workingDaysToNext: NEGOTIATION_WINDOW_WORKING_DAYS, label: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ ต่อรองราคา" },
-  { order: 10, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม" },
+  { order: 10, ...COMMITTEE_REPORT_DOCUMENTS },
   { order: 11, workingDaysToNext: 2, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },
   { order: 12, workingDaysToNext: 1, label: "ประกาศผู้ชนะการเสนอราคา บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },
   { order: 13, workingDaysToNext: 7, label: "ระยะเวลาอุทธรณ์ ติดต่อให้ผู้รับจ้างนำส่งเอกสารเพื่อทำสัญญาและวางหลักประกันสัญญา" },
@@ -216,6 +225,7 @@ function smallBudgetTemplateSteps(): TemplateStep[] {
     stepFromApprovedTemplate(8, 11),
     stepFromApprovedTemplate(9, 12),
     stepFromApprovedTemplate(10, 13),
+    stepFromApprovedTemplate(11, 14),
   ];
 }
 

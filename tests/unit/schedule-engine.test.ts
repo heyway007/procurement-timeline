@@ -137,19 +137,23 @@ describe("schedule engine", () => {
     ]);
   });
 
-  it("keeps the automatic selective-method negotiation window at three working days", () => {
+  it("schedules two working days for negotiation and three for document preparation in the selective method", () => {
     const result = buildTimeline(
       approvedTemplateStepsForBudgetCategory("SELECTIVE_METHOD"),
       "2026-07-06",
-      new Set(),
+      new Set(["2026-08-03"]),
     );
 
     expect(result.milestones[8]).toMatchObject({
       scheduledDate: "2026-07-29",
-      workingDaysToNext: 3,
+      workingDaysToNext: 2,
       isDateManuallyAdjusted: false,
     });
-    expect(result.milestones[9].scheduledDate).toBe("2026-08-03");
+    expect(result.milestones[9]).toMatchObject({
+      scheduledDate: "2026-07-31",
+      workingDaysToNext: 3,
+    });
+    expect(result.milestones[10].scheduledDate).toBe("2026-08-06");
   });
 
   it("keeps the automatic document review window at two working days", () => {
@@ -240,7 +244,7 @@ describe("schedule engine", () => {
   it.each([
     ["TEN_TO_TWENTY_MILLION", 10],
     ["ONE_TO_FIVE_MILLION", 7],
-  ] as const)("preserves the four-day negotiation duration for %s", (category, order) => {
+  ] as const)("preserves the e-bidding negotiation and document durations after rescheduling for %s", (category, order) => {
     const base = buildTimeline(
       approvedTemplateStepsForBudgetCategory(category),
       "2026-07-06",
@@ -249,14 +253,18 @@ describe("schedule engine", () => {
 
     const changed = adjustMilestone(base, order, "2026-09-07", new Set());
 
-    expect(changed.milestones[order - 1].workingDaysToNext).toBe(4);
-    expect(changed.milestones[order].scheduledDate).toBe("2026-09-11");
+    expect(changed.milestones[order - 1].workingDaysToNext).toBe(2);
+    expect(changed.milestones[order]).toMatchObject({
+      scheduledDate: "2026-09-09",
+      workingDaysToNext: 3,
+    });
+    expect(changed.milestones[order + 1].scheduledDate).toBe("2026-09-14");
   });
 
   it.each([
-    [8, "2026-07-28", "2026-07-29", "2026-08-03"],
-    [1, "2026-07-07", "2026-07-30", "2026-08-04"],
-  ] as const)("restores the three-day negotiation window when step %s clears its selected day", (order, date, negotiationDate, nextDate) => {
+    [8, "2026-07-28", "2026-07-29", "2026-07-31"],
+    [1, "2026-07-07", "2026-07-30", "2026-08-03"],
+  ] as const)("restores the two-day negotiation window when step %s clears its selected day", (order, date, negotiationDate, nextDate) => {
     const base = buildTimeline(
       approvedTemplateStepsForBudgetCategory("SELECTIVE_METHOD"),
       "2026-07-06",
@@ -268,7 +276,7 @@ describe("schedule engine", () => {
 
     expect(changed.milestones[8]).toMatchObject({
       scheduledDate: negotiationDate,
-      workingDaysToNext: 3,
+      workingDaysToNext: 2,
       isDateManuallyAdjusted: false,
     });
     expect(changed.milestones[9].scheduledDate).toBe(nextDate);

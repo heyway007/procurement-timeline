@@ -16,7 +16,7 @@ export function isPresentMilestone(label: string): boolean {
 }
 
 export const DOCUMENT_REVIEW_WINDOW_WORKING_DAYS = 2;
-export const NEGOTIATION_WINDOW_WORKING_DAYS = 3;
+export const NEGOTIATION_WINDOW_WORKING_DAYS = 2;
 
 export function isSelectableDocumentReviewMilestone(step: {
   order: number;
@@ -29,7 +29,7 @@ export function isSelectableNegotiationMilestone(step: {
   order: number;
   label: string;
 }): boolean {
-  // Selective/specific methods use step 9 for negotiation; e-bidding uses other orders.
+  // Selective and legacy specific-method schedules use step 9 for negotiation.
   return step.order === 9 &&
     step.label.includes("พิจารณาคัดเลือกผู้ชนะ") &&
     step.label.includes("ต่อรองราคา");

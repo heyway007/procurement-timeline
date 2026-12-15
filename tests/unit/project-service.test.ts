@@ -6,7 +6,11 @@ import type {
 } from "@/lib/projects/repository";
 import { ProjectService } from "@/lib/projects/service";
 import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
-import { APPROVED_TEMPLATE_STEPS, SELECTIVE_METHOD_TEMPLATE_STEPS } from "@/lib/schedule/approved-template";
+import {
+  APPROVED_TEMPLATE_STEPS,
+  approvedTemplateStepsForBudgetCategory,
+  SELECTIVE_METHOD_TEMPLATE_STEPS,
+} from "@/lib/schedule/approved-template";
 import { buildTimeline } from "@/lib/schedule/engine";
 import type {
   ListProjectsFilter,
@@ -263,7 +267,7 @@ describe("ProjectService", () => {
     const { service } = makeService();
     await expect(service.create({ name: "โครงการทดสอบ", ownerName: "ผู้รับผิดชอบ", budget: 6_000_000, budgetCategory: "ONE_TO_FIVE_MILLION", startDate: "2026-07-06", note: "" })).rejects.toThrow();
   });
-  it("creates a project with 13 snapshotted milestones", async () => {
+  it("creates a project with 14 snapshotted milestones", async () => {
     const { service } = makeService();
 
     const result = await service.create({
@@ -275,7 +279,7 @@ describe("ProjectService", () => {
       note: "",
     });
 
-    expect(result.project.steps).toHaveLength(13);
+    expect(result.project.steps).toHaveLength(14);
     expect(result.project.steps[0].scheduledDate).toBe("2026-07-06");
     expect(result.project.steps[1].scheduledDate).toBe("2026-07-10");
     expect(result.project.templateVersion).toBe(1);
@@ -339,11 +343,11 @@ describe("ProjectService", () => {
 
     expect(result.project.steps).toHaveLength(13);
     expect(result.project.steps.map((step) => step.workingDaysToNext)).toEqual([
-      2, 2, 2, 1, 5, 1, 2, 2, 3, 1, 2, 1, 7,
+      2, 2, 2, 1, 5, 1, 2, 2, 2, 3, 2, 1, 7,
     ]);
   });
 
-  it("keeps a selected committee day and restores its three-day default on reset for the selective method", async () => {
+  it("keeps a selected committee day and restores its two-day default on reset for the selective method", async () => {
     const { service } = makeService();
     const { project } = await service.create({
       budgetCategory: "SELECTIVE_METHOD",
@@ -351,7 +355,7 @@ describe("ProjectService", () => {
     });
 
     expect(project.steps[8]).toMatchObject({
-      workingDaysToNext: 3,
+      workingDaysToNext: 2,
       isDateManuallyAdjusted: false,
     });
 
@@ -381,6 +385,7 @@ describe("ProjectService", () => {
       isDateManuallyAdjusted: true,
     });
     expect(selectedCommittee.steps[9].scheduledDate).toBe("2026-08-03");
+    expect(selectedCommittee.steps[10].scheduledDate).toBe("2026-08-06");
     expect(await service.get(project.id)).toEqual(selectedCommittee);
 
     const reselectedCommittee = await service.adjustStep(project.id, {
@@ -401,7 +406,7 @@ describe("ProjectService", () => {
     const reset = await service.resetSchedule(project.id, reselectedCommittee.version);
 
     expect(reset.steps[8]).toMatchObject({
-      workingDaysToNext: 3,
+      workingDaysToNext: 2,
       isDateManuallyAdjusted: false,
     });
     expect(reset.steps).toEqual(project.steps);
@@ -525,7 +530,12 @@ describe("ProjectService", () => {
     ["SPECIFIC_METHOD_UNDER_500K", 500_000, 6, "2026-07-15", true],
   ] as const)("opens an old %s timeline (%i baht, %i steps, signing %s, manual dates: %s)", async (budgetCategory, budget, stepCount, signingDate, manual) => {
     const { service, repository } = makeService();
-    const legacy = buildTimeline(SELECTIVE_METHOD_TEMPLATE_STEPS, "2026-07-03", new Set());
+    const legacySteps = SELECTIVE_METHOD_TEMPLATE_STEPS.map((step) => {
+      if (step.order === 9) return { ...step, workingDaysToNext: manual ? 1 : 3 };
+      if (step.order === 10) return { ...step, workingDaysToNext: 1 };
+      return step;
+    });
+    const legacy = buildTimeline(legacySteps, "2026-07-03", new Set());
     const saved = await repository.create({
       name: "โครงการแม่แบบเก่า",
       ownerName: "ผู้รับผิดชอบ",
@@ -544,11 +554,23 @@ describe("ProjectService", () => {
     });
 
     const opened = await service.get(saved.id);
-    if (manual) expect(opened).toEqual(saved);
-    const updated = manual ? await service.resetSchedule(saved.id, opened.version) : opened;
+    let updated = opened;
+    if (manual) {
+      expect(opened).toEqual(saved);
+      const rescheduled = await service.adjustStep(saved.id, {
+        order: 1,
+        newDate: saved.startDate,
+        version: opened.version,
+        confirmShortening: false,
+        confirmOverwrite: true,
+      });
+      expect(rescheduled.steps[8]).toMatchObject({ workingDaysToNext: 3, isDateManuallyAdjusted: false });
+      expect(rescheduled.steps[9].workingDaysToNext).toBe(1);
+      updated = await service.resetSchedule(saved.id, rescheduled.version);
+    }
     expect(updated.steps).toHaveLength(stepCount);
     expect(updated.processEndDate).toBe(signingDate);
-    expect(updated.version).toBe(saved.version + 1);
+    expect(updated.version).toBe(saved.version + (manual ? 2 : 1));
     expect(await repository.findById(saved.id)).toEqual(updated);
     expect(await service.get(saved.id)).toEqual(updated);
   });
@@ -567,15 +589,19 @@ describe("ProjectService", () => {
     });
 
     expect(result.project.projectStatusType).toBe("SLA_NON_COMPLIANT");
-    expect(result.project.steps).toHaveLength(13);
+    expect(result.project.steps).toHaveLength(14);
     expect(result.project.steps[1].scheduledDate).toBe("2026-07-10");
     expect(result.project.steps[4].scheduledDate).toBe("2026-07-21");
-    expect(result.project.steps[11].scheduledDate).toBe("2026-08-21");
-    expect(result.project.processEndDate).toBe("2026-09-02");
+    expect(result.project.steps[10]).toMatchObject({
+      scheduledDate: "2026-08-14",
+      workingDaysToNext: 3,
+    });
+    expect(result.project.steps[12].scheduledDate).toBe("2026-08-24");
+    expect(result.project.processEndDate).toBe("2026-09-03");
 
     const reset = await service.resetSchedule(result.project.id, result.project.version);
     expect(reset.steps).toEqual(result.project.steps);
-    expect(reset.processEndDate).toBe("2026-09-02");
+    expect(reset.processEndDate).toBe("2026-09-03");
   });
 
   it("creates the reduced timeline and schedules the announcement after four working days", async () => {
@@ -590,11 +616,13 @@ describe("ProjectService", () => {
       note: "",
     });
 
-    expect(result.project.steps).toHaveLength(10);
+    expect(result.project.steps).toHaveLength(11);
     expect(result.project.steps.map((step) => step.workingDaysToNext)).toEqual([
-      4, 1, 5, 1, 1, 3, 4, 4, 1, 7,
+      4, 1, 5, 1, 1, 3, 2, 3, 4, 1, 7,
     ]);
     expect(result.project.steps[1].scheduledDate).toBe("2026-07-13");
+    expect(result.project.steps[7].scheduledDate).toBe("2026-07-30");
+    expect(result.project.steps[8].scheduledDate).toBe("2026-08-04");
     expect(result.project.steps.some((step) => step.label.includes("ประกาศร่าง"))).toBe(false);
     expect(result.project.steps.some((step) => step.label.includes("เผยแพร่ร่าง"))).toBe(false);
   });
@@ -655,25 +683,19 @@ describe("ProjectService", () => {
     ).rejects.toThrow("PROJECT_VERSION_CONFLICT");
   });
 
-  it("resets an old snapshotted small-budget timeline to the latest 10-step template", async () => {
+  it.each([false, true])("resets a saved small-budget timeline to include committee documents (split opening: %s)", async (splitOpening) => {
     const { service, repository } = makeService();
-    const oldTimeline = buildTimeline(
-      [
-        { ...APPROVED_TEMPLATE_STEPS[0], order: 1 },
-        { ...APPROVED_TEMPLATE_STEPS[3], order: 2 },
-        { ...APPROVED_TEMPLATE_STEPS[4], order: 3 },
-        { ...APPROVED_TEMPLATE_STEPS[5], order: 4 },
-        { ...APPROVED_TEMPLATE_STEPS[6], order: 5 },
-        { ...APPROVED_TEMPLATE_STEPS[7], order: 6 },
-        { ...APPROVED_TEMPLATE_STEPS[8], order: 7 },
-        { ...APPROVED_TEMPLATE_STEPS[9], order: 8 },
-        { ...APPROVED_TEMPLATE_STEPS[10], order: 9 },
-        { ...APPROVED_TEMPLATE_STEPS[11], order: 10 },
-        { ...APPROVED_TEMPLATE_STEPS[12], order: 11 },
-      ],
-      "2026-07-06",
-      new Set(),
-    );
+    const currentSteps = approvedTemplateStepsForBudgetCategory("ONE_TO_FIVE_MILLION");
+    const openingSteps = splitOpening
+      ? [APPROVED_TEMPLATE_STEPS[0], APPROVED_TEMPLATE_STEPS[3]]
+      : [currentSteps[0]];
+    const legacySteps = [
+      ...openingSteps,
+      ...currentSteps.slice(1, 6),
+      { ...currentSteps[6], workingDaysToNext: 4 },
+      ...currentSteps.slice(8),
+    ].map((step, index) => ({ ...step, order: index + 1 }));
+    const oldTimeline = buildTimeline(legacySteps, "2026-07-06", new Set());
     const oldProject = await repository.create({
       name: "โครงการแม่แบบเก่า",
       ownerName: "ผู้รับผิดชอบ",
@@ -689,15 +711,17 @@ describe("ProjectService", () => {
       steps: oldTimeline.milestones,
     });
 
+    expect(await service.get(oldProject.id)).toEqual(oldProject);
     const reset = await service.resetSchedule(oldProject.id, oldProject.version);
 
-    expect(reset.steps).toHaveLength(10);
+    expect(reset.steps).toHaveLength(11);
     expect(reset.steps.map((step) => step.workingDaysToNext)).toEqual([
-      4, 1, 5, 1, 1, 3, 4, 4, 1, 7,
+      4, 1, 5, 1, 1, 3, 2, 3, 4, 1, 7,
     ]);
     expect(reset.steps.map((step) => step.order)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ]);
+    expect(reset.steps[7].label).toContain("แบบแจ้งเหตุผลเพิ่มเติม");
   });
 
   it("searches by owner and date overlap", async () => {

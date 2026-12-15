@@ -168,7 +168,12 @@ export class ProjectService {
       input.order,
       input.newDate,
       holidays,
-      { allowSameDay: isNonSla, preserveManualDates: isNonSla },
+      {
+        allowSameDay: isNonSla,
+        preserveManualDates: isNonSla,
+        // The saved 13-step specific-method template used a three-day negotiation window.
+        negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project) ? 3 : undefined,
+      },
     );
     return this.replaceTimeline(project, changed, input.version, holidays);
   }
