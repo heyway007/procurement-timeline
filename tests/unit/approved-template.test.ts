@@ -62,8 +62,8 @@ describe("approved procurement template", () => {
 
   it.each([
     ["FIVE_TO_TEN_MILLION", 10],
-    ["TEN_TO_TWENTY_MILLION", 10],
-    ["ABOVE_TWENTY_MILLION", 18],
+    ["TEN_TO_TWENTY_MILLION", 12],
+    ["ABOVE_TWENTY_MILLION", 20],
   ] as const)("uses the 14-step timeline for %s with %i pickup days", (category, pickupDays) => {
     const steps = approvedTemplateStepsForBudgetCategory(category);
 
@@ -86,8 +86,8 @@ describe("approved procurement template", () => {
   it.each([
     ["ONE_TO_FIVE_MILLION", [4, 1, 5, 1, 1, 3, 2, 3, 3, 1, 7]],
     ["FIVE_TO_TEN_MILLION", [3, 1, 3, 3, 1, 10, 1, 1, 3, 2, 3, 3, 1, 7]],
-    ["TEN_TO_TWENTY_MILLION", [3, 1, 3, 3, 1, 10, 1, 1, 3, 2, 3, 3, 1, 7]],
-    ["ABOVE_TWENTY_MILLION", [3, 1, 3, 3, 1, 18, 1, 1, 3, 2, 3, 3, 1, 7]],
+    ["TEN_TO_TWENTY_MILLION", [3, 1, 3, 3, 1, 12, 1, 1, 3, 2, 3, 3, 1, 7]],
+    ["ABOVE_TWENTY_MILLION", [3, 1, 3, 3, 1, 20, 1, 1, 3, 2, 3, 3, 1, 7]],
   ] as const)("shortens only document-to-announcement intervals for non-SLA %s", (category, durations) => {
     const original = structuredClone(approvedTemplateStepsForBudgetCategory(category));
     const steps = approvedTemplateStepsForProjectStatus("SLA_NON_COMPLIANT", category);

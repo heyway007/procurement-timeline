@@ -307,23 +307,26 @@ describe("ProjectService", () => {
   });
 
   it.each([
-    ["SLA_COMPLIANT", "2026-10-07", "2026-10-22"],
-    ["SLA_NON_COMPLIANT", "2026-10-05", "2026-10-20"],
-  ] as const)("allows ten working days for document pickup in the 5–10 million category with %s", async (status, pickupDate, bidDate) => {
+    ["FIVE_TO_TEN_MILLION", "SLA_COMPLIANT", 10, "2026-10-07", "2026-10-22"],
+    ["FIVE_TO_TEN_MILLION", "SLA_NON_COMPLIANT", 10, "2026-10-05", "2026-10-20"],
+    ["TEN_TO_TWENTY_MILLION", "SLA_COMPLIANT", 12, "2026-10-07", "2026-10-26"],
+    ["TEN_TO_TWENTY_MILLION", "SLA_NON_COMPLIANT", 12, "2026-10-05", "2026-10-22"],
+    ["ABOVE_TWENTY_MILLION", "SLA_COMPLIANT", 20, "2026-10-07", "2026-11-05"],
+    ["ABOVE_TWENTY_MILLION", "SLA_NON_COMPLIANT", 20, "2026-10-05", "2026-11-03"],
+  ] as const)("schedules %s with %s after %i working days for document pickup", async (budgetCategory, status, pickupDays, pickupDate, bidDate) => {
     const { service } = makeService(new Set(["2026-10-13"]));
 
     const result = await service.create({
-      name: "โครงการช่วงสอง",
+      name: "โครงการ e-Bidding",
       ownerName: "ผู้รับผิดชอบ",
-      budget: 6_000_000,
-      budgetCategory: "FIVE_TO_TEN_MILLION",
+      budgetCategory,
       projectStatusType: status,
       startDate: "2026-09-18",
       note: "",
     });
 
     expect(result.project.steps.find((step) => step.order === 6)).toMatchObject({
-      workingDaysToNext: 10,
+      workingDaysToNext: pickupDays,
       scheduledDate: pickupDate,
     });
     expect(result.project.steps.find((step) => step.order === 7)?.scheduledDate).toBe(bidDate);
@@ -593,15 +596,15 @@ describe("ProjectService", () => {
     expect(result.project.steps[1].scheduledDate).toBe("2026-07-10");
     expect(result.project.steps[4].scheduledDate).toBe("2026-07-21");
     expect(result.project.steps[10]).toMatchObject({
-      scheduledDate: "2026-08-14",
+      scheduledDate: "2026-08-18",
       workingDaysToNext: 3,
     });
-    expect(result.project.steps[12].scheduledDate).toBe("2026-08-24");
-    expect(result.project.processEndDate).toBe("2026-09-03");
+    expect(result.project.steps[12].scheduledDate).toBe("2026-08-26");
+    expect(result.project.processEndDate).toBe("2026-09-07");
 
     const reset = await service.resetSchedule(result.project.id, result.project.version);
     expect(reset.steps).toEqual(result.project.steps);
-    expect(reset.processEndDate).toBe("2026-09-03");
+    expect(reset.processEndDate).toBe("2026-09-07");
   });
 
   it("creates the reduced timeline and schedules the announcement after four working days", async () => {

@@ -177,9 +177,9 @@ export function approvedTemplateStepsForBudgetCategory(
     return documentPickupDurationTemplate(10);
   }
   if (budgetCategory === "TEN_TO_TWENTY_MILLION") {
-    return documentPickupDurationTemplate(10);
+    return documentPickupDurationTemplate(12);
   }
-  return documentPickupDurationTemplate(18);
+  return documentPickupDurationTemplate(20);
 }
 
 export function approvedTemplateStepsForProjectStatus(
