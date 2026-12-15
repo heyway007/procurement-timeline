@@ -665,12 +665,14 @@ describe("TimelineDetail", () => {
 
     const rows = screen.getAllByTestId("timeline-step");
     expect(rows).toHaveLength(13);
+    expect(within(rows[1]).getAllByText("1 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[2]).getAllByText("1 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
     expect(rows[4]).toHaveTextContent(" - ");
     expect(rows[6]).toHaveTextContent(" - ");
     expect(rows[7]).toHaveTextContent(" - ");
     expect(rows[8]).toHaveTextContent(" - ");
     expect(rows[5]).not.toHaveTextContent(" - ");
-    expect(within(rows[7]).getByText("วันจันทร์ 27 ก.ค. 2569 - วันอังคาร 28 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[7]).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันศุกร์ 24 ก.ค. 2569")).toBeInTheDocument();
   });
 
   it("shows 16 working days through the specific method winner announcement and shows signing as step 8", () => {
@@ -748,23 +750,24 @@ describe("TimelineDetail", () => {
     expect(table.getByText("วันจันทร์ 3 ส.ค. 2569")).toBeInTheDocument();
   });
 
-  it("shows two working days for negotiation and three for document preparation", () => {
+  it("shows the selective method's negotiation and document preparation durations", () => {
     render(<TimelineDetail projectId="project-1" initialProject={selectiveMethodProjectFixture()} />);
 
     const rows = screen.getAllByTestId("timeline-step");
     expect(screen.getByTestId("print-total-days")).toHaveTextContent("32 วันทำการ");
-    expect(within(rows[8]).getByText("วันพุธ 29 ก.ค. 2569 - วันพฤหัสบดี 30 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[8]).getByText("วันจันทร์ 27 ก.ค. 2569 - วันอังคาร 28 ก.ค. 2569")).toBeInTheDocument();
     expect(within(rows[8]).getAllByText("2 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
-    expect(within(rows[9]).getByText("วันศุกร์ 31 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[9]).getByText("วันพุธ 29 ก.ค. 2569")).toBeInTheDocument();
     expect(within(rows[9]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
-    expect(within(rows[10]).getByText("วันพุธ 5 ส.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[10]).getByText("วันจันทร์ 3 ส.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[10]).getAllByText("4 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
   });
 
   it("keeps the default document review window as two working days", () => {
     render(<TimelineDetail projectId="project-1" initialProject={selectiveMethodProjectFixture()} />);
 
     const reviewRow = screen.getAllByTestId("timeline-step")[6];
-    expect(within(reviewRow).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันศุกร์ 24 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(reviewRow).getByText("วันอังคาร 21 ก.ค. 2569 - วันพุธ 22 ก.ค. 2569")).toBeInTheDocument();
     expect(within(reviewRow).getAllByText("2 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
   });
 
@@ -794,10 +797,10 @@ describe("TimelineDetail", () => {
     );
 
     const rows = screen.getAllByTestId("timeline-step");
-    expect(within(rows[6]).getByText("วันพฤหัสบดี 23 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[6]).getByText("วันอังคาร 21 ก.ค. 2569")).toBeInTheDocument();
     expect(rows[6]).not.toHaveTextContent(" - ");
     expect(within(rows[6]).getAllByText(/1 วันทำการถึงขั้นตอนถัดไป · ปรับกำหนดการ/)[0]).toBeInTheDocument();
-    expect(within(rows[7]).getByText(/^วันศุกร์ 24 ก.ค. 2569/)).toBeInTheDocument();
+    expect(within(rows[7]).getByText(/^วันพุธ 22 ก.ค. 2569/)).toBeInTheDocument();
   });
 
   it.each([
@@ -824,10 +827,10 @@ describe("TimelineDetail", () => {
     );
 
     const rows = screen.getAllByTestId("timeline-step");
-    expect(within(rows[8]).getByText("วันพุธ 29 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[8]).getByText("วันจันทร์ 27 ก.ค. 2569")).toBeInTheDocument();
     expect(rows[8]).not.toHaveTextContent(" - ");
     expect(within(rows[8]).getAllByText(/1 วันทำการถึงขั้นตอนถัดไป · ปรับกำหนดการ/)[0]).toBeInTheDocument();
-    expect(within(rows[9]).getByText("วันพฤหัสบดี 30 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[9]).getByText("วันอังคาร 28 ก.ค. 2569")).toBeInTheDocument();
   });
 
   it.each([

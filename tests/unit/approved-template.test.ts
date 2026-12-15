@@ -79,7 +79,7 @@ describe("approved procurement template", () => {
 
     expect(steps).toHaveLength(13);
     expect(steps.map((step) => step.workingDaysToNext)).toEqual([
-      2, 2, 2, 1, 5, 1, 2, 2, 2, 3, 2, 1, 7,
+      2, 1, 1, 1, 5, 1, 2, 2, 2, 3, 4, 1, 7,
     ]);
   });
 

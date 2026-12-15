@@ -340,13 +340,16 @@ describe("ProjectService", () => {
       ownerName: "ผู้รับผิดชอบ",
       budget: 29_000_000,
       budgetCategory: "SELECTIVE_METHOD",
-      startDate: "2026-07-06",
+      startDate: "2026-11-25",
       note: "",
     });
 
     expect(result.project.steps).toHaveLength(13);
     expect(result.project.steps.map((step) => step.workingDaysToNext)).toEqual([
-      2, 2, 2, 1, 5, 1, 2, 2, 2, 3, 2, 1, 7,
+      2, 1, 1, 1, 5, 1, 2, 2, 2, 3, 4, 1, 7,
+    ]);
+    expect(result.project.steps.slice(1, 4).map((step) => step.scheduledDate)).toEqual([
+      "2026-11-27", "2026-11-30", "2026-12-01",
     ]);
   });
 
@@ -421,7 +424,7 @@ describe("ProjectService", () => {
     const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", startDate: "2026-07-06" });
 
     expect(project.steps[6]).toMatchObject({ workingDaysToNext: 2, isDateManuallyAdjusted: false });
-    expect(project.steps[7].scheduledDate).toBe("2026-07-27");
+    expect(project.steps[7].scheduledDate).toBe("2026-07-23");
 
     const selected = await service.adjustStep(project.id, {
       order: 7,
@@ -534,6 +537,7 @@ describe("ProjectService", () => {
   ] as const)("opens an old %s timeline (%i baht, %i steps, signing %s, manual dates: %s)", async (budgetCategory, budget, stepCount, signingDate, manual) => {
     const { service, repository } = makeService();
     const legacySteps = SELECTIVE_METHOD_TEMPLATE_STEPS.map((step) => {
+      if ([2, 3, 11].includes(step.order)) return { ...step, workingDaysToNext: 2 };
       if (step.order === 9) return { ...step, workingDaysToNext: manual ? 1 : 3 };
       if (step.order === 10) return { ...step, workingDaysToNext: 1 };
       return step;

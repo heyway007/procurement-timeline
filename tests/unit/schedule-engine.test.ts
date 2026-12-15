@@ -145,15 +145,19 @@ describe("schedule engine", () => {
     );
 
     expect(result.milestones[8]).toMatchObject({
-      scheduledDate: "2026-07-29",
+      scheduledDate: "2026-07-27",
       workingDaysToNext: 2,
       isDateManuallyAdjusted: false,
     });
     expect(result.milestones[9]).toMatchObject({
-      scheduledDate: "2026-07-31",
+      scheduledDate: "2026-07-29",
       workingDaysToNext: 3,
     });
-    expect(result.milestones[10].scheduledDate).toBe("2026-08-06");
+    expect(result.milestones[10]).toMatchObject({
+      scheduledDate: "2026-08-04",
+      workingDaysToNext: 4,
+    });
+    expect(result.milestones[11].scheduledDate).toBe("2026-08-10");
   });
 
   it("keeps the automatic document review window at two working days", () => {
@@ -164,11 +168,11 @@ describe("schedule engine", () => {
     );
 
     expect(result.milestones[6]).toMatchObject({
-      scheduledDate: "2026-07-23",
+      scheduledDate: "2026-07-21",
       workingDaysToNext: 2,
       isDateManuallyAdjusted: false,
     });
-    expect(result.milestones[7].scheduledDate).toBe("2026-07-27");
+    expect(result.milestones[7].scheduledDate).toBe("2026-07-23");
   });
 
   it.each([
@@ -196,7 +200,7 @@ describe("schedule engine", () => {
 
   it.each([
     [6, "2026-07-24", "2026-07-27", "2026-07-29"],
-    [1, "2026-07-07", "2026-07-24", "2026-07-28"],
+    [1, "2026-07-07", "2026-07-22", "2026-07-24"],
   ] as const)("restores the two-day document review window when step %s clears its selected day", (order, date, reviewDate, nextDate) => {
     const base = buildTimeline(
       approvedTemplateStepsForBudgetCategory("SELECTIVE_METHOD"),
@@ -263,7 +267,7 @@ describe("schedule engine", () => {
 
   it.each([
     [8, "2026-07-28", "2026-07-29", "2026-07-31"],
-    [1, "2026-07-07", "2026-07-30", "2026-08-03"],
+    [1, "2026-07-07", "2026-07-28", "2026-07-30"],
   ] as const)("restores the two-day negotiation window when step %s clears its selected day", (order, date, negotiationDate, nextDate) => {
     const base = buildTimeline(
       approvedTemplateStepsForBudgetCategory("SELECTIVE_METHOD"),
