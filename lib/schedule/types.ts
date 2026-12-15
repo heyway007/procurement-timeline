@@ -4,6 +4,7 @@ export type ScheduleOptions = {
   allowSameDay?: boolean;
   preserveManualDates?: boolean;
   negotiationWindowWorkingDays?: number;
+  presentWindowWorkingDays?: number;
 };
 
 export type TemplateStep = {

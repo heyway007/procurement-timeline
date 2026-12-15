@@ -333,27 +333,14 @@ export function TimelineDetail({
     };
   }, [initialProject, project]);
 
-  function formatStepScheduledDate(stepIndex: number): string {
-    const step = project?.steps[stepIndex];
-    const nextStep = project?.steps[stepIndex + 1];
-    if (!step) return "";
-    const isNonSla = project.projectStatusType === "SLA_NON_COMPLIANT";
-    if (isNonSla && step.workingDaysToNext <= 1) {
+  function formatStepScheduledDate(stepIndex: number, workingDays: number): string {
+    if (!project) return "";
+    const step = project.steps[stepIndex];
+    const nextStep = project.steps[stepIndex + 1];
+    if (workingDays <= 1 || (isSingleDaySelectableMilestone(step) && step.isDateManuallyAdjusted)) {
       return formatThaiDateWithWeekday(step.scheduledDate);
-    }
-    if (isSingleDaySelectableMilestone(step) && step.isDateManuallyAdjusted) {
-      return formatThaiDateWithWeekday(step.scheduledDate);
-    }
-    if (project.budgetCategory !== "SELECTIVE_METHOD" && isPresentMilestone(step.label) && !step.isDateManuallyAdjusted) {
-      return formatThaiDateRangeWithWeekday(
-        step.scheduledDate,
-        addWorkingDays(step.scheduledDate, isNonSla ? step.workingDaysToNext - 1 : 2, holidayDates),
-      );
     }
     if (!nextStep && !specificMethodPresentation) {
-      if (project.processEndDate <= step.scheduledDate) {
-        return formatThaiDateWithWeekday(step.scheduledDate);
-      }
       return formatThaiDateRangeWithWeekday(
         step.scheduledDate,
         previousWorkingDate(project.processEndDate, holidayDates),
@@ -361,18 +348,15 @@ export function TimelineDetail({
     }
     const showsDateRange = specificMethodPresentation
       ? step.order === specificMethodPresentation.offerPeriodOrder
-      : isDateRangeMilestone(project, step.order);
-    if (!showsDateRange) {
+      : isDateRangeMilestone(project, step.order) || isPresentMilestone(step.label);
+    const rangeDays = Math.min(workingDays, step.workingDaysToNext);
+    if (!showsDateRange || rangeDays <= 1) {
       return formatThaiDateWithWeekday(step.scheduledDate);
     }
 
     return formatThaiDateRangeWithWeekday(
       step.scheduledDate,
-      addWorkingDays(
-        step.scheduledDate,
-        Math.max(0, step.workingDaysToNext - 1),
-        holidayDates,
-      ),
+      addWorkingDays(step.scheduledDate, rangeDays - 1, holidayDates),
     );
   }
 
@@ -588,7 +572,9 @@ export function TimelineDetail({
   const specificMethodPresentation = usesCurrentSpecificMethodTemplate(project)
     ? SPECIFIC_METHOD_PRESENTATIONS[project.budgetCategory]
     : undefined;
-  const { workingDays: totalWorkingDays, slaStatus } = project.timelineSummary ?? summarizeTimeline(project, holidayDates);
+  const { workingDays: totalWorkingDays, slaStatus, stepWorkingDays } = project.timelineSummary?.stepWorkingDays
+    ? project.timelineSummary
+    : summarizeTimeline(project, holidayDates);
   const slaStatusText = projectStatusTypeLabel(slaStatus);
 
   function closeProjectDetailsEditor() {
@@ -596,13 +582,19 @@ export function TimelineDetail({
     editProjectDetailsButton.current?.focus();
   }
 
-  function formatWorkingDaysText(step: ProjectRecord["steps"][number]): string {
+  function formatWorkingDaysText(step: ProjectRecord["steps"][number], workingDays: number, nextDate: string): string {
     const isNonSla = project?.projectStatusType === "SLA_NON_COMPLIANT";
-    if (isNonSla && step.workingDaysToNext === 0) return "วันเดียวกับขั้นตอนถัดไป";
-    if (!isNonSla && project?.budgetCategory !== "SELECTIVE_METHOD" && isPresentMilestone(step.label) && !step.isDateManuallyAdjusted) {
-      return "3 วันทำการจากขั้นตอนก่อนหน้า";
+    if (workingDays === 0 && step.scheduledDate === nextDate) return "วันเดียวกับขั้นตอนถัดไป";
+    if (
+      !isNonSla &&
+      project?.budgetCategory !== "SELECTIVE_METHOD" &&
+      isPresentMilestone(step.label) &&
+      !step.isDateManuallyAdjusted &&
+      workingDays === step.workingDaysToNext
+    ) {
+      return `${workingDays} วันทำการจากขั้นตอนก่อนหน้า`;
     }
-    return `${step.workingDaysToNext} วันทำการถึงขั้นตอนถัดไป`;
+    return `${workingDays} วันทำการถึงขั้นตอนถัดไป`;
   }
 
   function toggleStepDetails(order: number, trigger: HTMLButtonElement) {
@@ -724,6 +716,9 @@ export function TimelineDetail({
           const presentation = specificMethodPresentation
             ? specificMethodPresentation.steps[step.order] ?? { title: step.label }
             : stepPresentation(step, project.budgetCategory);
+          const workingDays = stepWorkingDays[index];
+          const nextDate = project.steps[index + 1]?.scheduledDate ?? project.processEndDate;
+          const durationText = formatWorkingDaysText(step, workingDays, nextDate);
           return (
           <div data-testid="timeline-step" data-order={step.order} key={step.order} className="timeline-step print-grid grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_minmax(0,1.15fr)_3.5rem] items-center gap-2 border-t border-slate-100 px-2 py-3 text-xs sm:grid-cols-[2.5rem_3.25rem_minmax(0,1.4fr)_minmax(0,1.2fr)_6rem] sm:gap-3 sm:px-4 sm:py-4 sm:text-base lg:grid-cols-[4rem_4rem_1fr_20rem_7rem]">
             <span data-testid="timeline-step-order" className="self-center text-center font-semibold text-indigo-700"><span className="print-hidden hidden">ขั้นตอนที่ </span>{step.order}</span>
@@ -746,7 +741,7 @@ export function TimelineDetail({
                       {presentation.subtitle ? (
                         <p className="break-words text-sm text-slate-500">{presentation.subtitle}</p>
                       ) : null}
-                      <p className="mt-1 break-words text-sm text-slate-500">{formatWorkingDaysText(step)} {step.isDateManuallyAdjusted ? "· ปรับกำหนดการ" : ""}</p>
+                      <p className="mt-1 break-words text-sm text-slate-500">{durationText} {step.isDateManuallyAdjusted ? "· ปรับกำหนดการ" : ""}</p>
                     </div>
                   </div>
                 </div>
@@ -754,12 +749,12 @@ export function TimelineDetail({
                   {presentation.subtitle ? (
                     <p className="mt-1 break-words text-sm text-slate-500 max-[639px]:text-[11px] sm:text-sm">{presentation.subtitle}</p>
                   ) : null}
-                  <p className="print-step-hint mt-1 text-[11px] text-slate-500 sm:text-sm">{formatWorkingDaysText(step)} {step.isDateManuallyAdjusted ? "· ปรับกำหนดการ" : ""}</p>
+                  <p className="print-step-hint mt-1 text-[11px] text-slate-500 sm:text-sm">{durationText} {step.isDateManuallyAdjusted ? "· ปรับกำหนดการ" : ""}</p>
                 </div>
               </div>
               <div className="timeline-step-date print-date min-w-0 break-words font-medium text-slate-700">
               <span className="print-hidden hidden">วันที่กำหนด</span>
-              <span>{formatStepScheduledDate(index)}</span>
+              <span>{formatStepScheduledDate(index, workingDays)}</span>
               {isBidSubmissionMilestone(step.label) ? (
                 <>
                   <select
@@ -800,6 +795,7 @@ export function TimelineDetail({
       {editingProjectDetails ? (
         <ProjectDetailsEditor
           project={project}
+          currentWorkingDays={totalWorkingDays}
           onCancel={closeProjectDetailsEditor}
           onSaved={(updated) => {
             if (updated.budgetCategory !== project.budgetCategory) {

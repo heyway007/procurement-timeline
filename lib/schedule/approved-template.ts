@@ -1,7 +1,12 @@
 import type { BudgetCategory } from "@/lib/projects/budget-category";
 import type { ProjectStatusType } from "@/lib/projects/project-status";
 import type { TemplateStep } from "./types";
-import { DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, NEGOTIATION_WINDOW_WORKING_DAYS } from "./milestone-kind";
+import {
+  DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
+  NEGOTIATION_WINDOW_WORKING_DAYS,
+  PRESENT_WINDOW_WORKING_DAYS,
+  SELECTIVE_PRESENT_WINDOW_WORKING_DAYS,
+} from "./milestone-kind";
 
 export const APPROVED_TEMPLATE_KEY = "procurement-29m-v1";
 
@@ -56,7 +61,7 @@ export const APPROVED_TEMPLATE_STEPS = [
   },
   {
     order: 9,
-    workingDaysToNext: 3,
+    workingDaysToNext: PRESENT_WINDOW_WORKING_DAYS,
     label: "กำหนดวันเวลาในการ Present (เลือกวันใดวันหนึ่ง)",
   },
   {
@@ -103,7 +108,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 5, workingDaysToNext: 5, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
   { order: 6, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
-  { order: 8, workingDaysToNext: 2, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันใดวันหนึ่ง" },
+  { order: 8, workingDaysToNext: SELECTIVE_PRESENT_WINDOW_WORKING_DAYS, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันใดวันหนึ่ง" },
   { order: 9, workingDaysToNext: NEGOTIATION_WINDOW_WORKING_DAYS, label: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ ต่อรองราคา" },
   { order: 10, workingDaysToNext: COMMITTEE_REPORT_DOCUMENTS_WORKING_DAYS, label: "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม" },
   { order: 11, workingDaysToNext: 4, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },

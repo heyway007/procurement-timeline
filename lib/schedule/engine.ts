@@ -11,10 +11,12 @@ import type {
 } from "./types";
 import {
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
+  isPresentMilestone,
   isSelectableDocumentReviewMilestone,
   isSelectableNegotiationMilestone,
   isSingleDaySelectableMilestone,
   NEGOTIATION_WINDOW_WORKING_DAYS,
+  PRESENT_WINDOW_WORKING_DAYS,
 } from "./milestone-kind";
 
 const SELECTED_DAY_WORKING_DAYS_TO_NEXT = 1;
@@ -110,6 +112,8 @@ export function adjustMilestone(
         milestone.workingDaysToNext = DOCUMENT_REVIEW_WINDOW_WORKING_DAYS;
       } else if (isSelectableNegotiationMilestone(item)) {
         milestone.workingDaysToNext = options.negotiationWindowWorkingDays ?? NEGOTIATION_WINDOW_WORKING_DAYS;
+      } else if (item.isDateManuallyAdjusted && isPresentMilestone(item.label)) {
+        milestone.workingDaysToNext = options.presentWindowWorkingDays ?? PRESENT_WINDOW_WORKING_DAYS;
       }
     }
     return milestone;

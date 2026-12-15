@@ -23,6 +23,9 @@ export function summarizeTimeline(
   const endDate = endsAtWinner ? steps[steps.length - 1].scheduledDate : project.processEndDate;
   const openingDay = endsAtWinner && isWorkingDay(project.startDate, holidays) ? 1 : 0;
   const workingDays = workingDaysBetween(project.startDate, endDate, holidays) + openingDay;
+  const stepWorkingDays = steps.map((step, index) =>
+    workingDaysBetween(step.scheduledDate, steps[index + 1]?.scheduledDate ?? project.processEndDate, holidays),
+  );
 
   const slaSteps = endsAtWinner ? steps.slice(0, -1) : steps;
   const shortened = project.projectStatusType === "SLA_NON_COMPLIANT" || slaSteps.some((step, index) => {
@@ -33,11 +36,10 @@ export function summarizeTimeline(
     // Choosing a Present day can also shorten the interval leading up to it.
     if (isSelectedPresent(next) && originalWindow === undefined) return false;
 
-    const actualDays = workingDaysBetween(step.scheduledDate, next?.scheduledDate ?? endDate, holidays);
-    return actualDays < (originalWindow ?? step.workingDaysToNext);
+    return stepWorkingDays[index] < (originalWindow ?? step.workingDaysToNext);
   });
 
-  return { workingDays, slaStatus: shortened ? "SLA_NON_COMPLIANT" : "SLA_COMPLIANT" };
+  return { workingDays, stepWorkingDays, slaStatus: shortened ? "SLA_NON_COMPLIANT" : "SLA_COMPLIANT" };
 }
 
 function isSelectedPresent(step?: ScheduledMilestone): boolean {

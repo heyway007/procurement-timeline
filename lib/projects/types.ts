@@ -7,6 +7,7 @@ export type ScheduleStatus = "NORMAL" | "NEEDS_REVIEW";
 
 export type TimelineSummary = {
   workingDays: number;
+  stepWorkingDays: number[];
   slaStatus: ProjectStatusType;
 };
 

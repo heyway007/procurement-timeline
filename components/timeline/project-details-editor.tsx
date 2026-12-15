@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { budgetCategoryOptionsForProjectStatus, type BudgetCategory } from "@/lib/projects/budget-category";
 import { DEPARTMENT_OPTIONS } from "@/lib/projects/department-options";
 import type { ProjectRecord, UpdateProjectInput } from "@/lib/projects/types";
-import { defaultTimelineWorkingDays, timelineWorkingDays } from "@/lib/schedule/approved-template";
+import { defaultTimelineWorkingDays } from "@/lib/schedule/approved-template";
 import { ApiError, updateProjectDetails } from "@/lib/ui/api-client";
 import { formatThaiDateWithWeekday } from "@/lib/ui/date-format";
 
 type ProjectDetailsEditorProps = {
   project: ProjectRecord;
+  currentWorkingDays: number;
   onCancel: () => void;
   onSaved: (updated: ProjectRecord) => void;
 };
@@ -18,7 +19,7 @@ const fieldClass = "mt-2 block min-h-11 w-full rounded-xl border border-slate-30
 const secondaryButtonClass = "min-h-11 rounded-xl border border-slate-300 px-4 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60";
 const primaryButtonClass = "min-h-11 rounded-xl bg-indigo-700 px-4 font-semibold text-white hover:bg-indigo-800 disabled:opacity-60";
 
-export function ProjectDetailsEditor({ project, onCancel, onSaved }: ProjectDetailsEditorProps) {
+export function ProjectDetailsEditor({ project, currentWorkingDays, onCancel, onSaved }: ProjectDetailsEditorProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const projectNameRef = useRef<HTMLInputElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -90,7 +91,7 @@ export function ProjectDetailsEditor({ project, onCancel, onSaved }: ProjectDeta
 
   const durationPreview = methodChanged ? (
     <dl className="grid grid-cols-2 gap-3 rounded-xl bg-indigo-50 p-4 text-sm text-slate-700">
-      <div><dt>SLA เดิม</dt><dd className="mt-1 font-semibold">{timelineWorkingDays(project)} วันทำการ</dd></div>
+      <div><dt>SLA เดิม</dt><dd className="mt-1 font-semibold">{currentWorkingDays} วันทำการ</dd></div>
       <div><dt>SLA ใหม่</dt><dd className="mt-1 font-semibold">{defaultTimelineWorkingDays(budgetCategory, project.projectStatusType)} วันทำการ</dd></div>
     </dl>
   ) : null;

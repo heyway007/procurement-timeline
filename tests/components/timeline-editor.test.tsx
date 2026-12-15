@@ -9,6 +9,7 @@ import {
 } from "@/lib/schedule/approved-template";
 import { adjustMilestone, buildTimeline } from "@/lib/schedule/engine";
 import type { ProjectRecord } from "@/lib/projects/types";
+import { summarizeTimeline } from "@/lib/projects/timeline-summary";
 import { ApiError } from "@/lib/ui/api-client";
 import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
 import { formatThaiDateWithWeekday } from "@/lib/ui/date-format";
@@ -77,21 +78,17 @@ function selectiveMethodProjectFixture(): ProjectRecord {
   };
 }
 
-function smallBudgetProjectWithPresentDate(
-  isDateManuallyAdjusted: boolean,
-): ProjectRecord {
+function smallBudgetProjectWithPresentDate(): ProjectRecord {
+  const project = smallBudgetProjectFixture();
+  const timeline = adjustMilestone({
+    milestones: project.steps,
+    processEndDate: project.processEndDate,
+    isProcessEndManuallyAdjusted: project.isProcessEndManuallyAdjusted,
+  }, 6, "2026-07-27", new Set());
   return {
-    ...smallBudgetProjectFixture(),
-    steps: smallBudgetProjectFixture().steps.map((step) =>
-      step.order === 6
-        ? {
-            ...step,
-            scheduledDate: "2026-07-27",
-            isDateManuallyAdjusted,
-            workingDaysToNext: isDateManuallyAdjusted ? 1 : step.workingDaysToNext,
-          }
-        : step,
-    ),
+    ...project,
+    steps: timeline.milestones,
+    processEndDate: timeline.processEndDate,
   };
 }
 
@@ -640,6 +637,8 @@ describe("TimelineDetail", () => {
     const rows = screen.getAllByTestId("timeline-step");
     expect(within(rows[2]).getByText("วันจันทร์ 13 ก.ค. 2569 - วันพุธ 15 ก.ค. 2569")).toBeInTheDocument();
     expect(within(rows[5]).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันพุธ 29 ก.ค. 2569")).toBeInTheDocument();
+    expect(rows[2].querySelector(".print-step-hint")).toHaveTextContent("5 วันทำการถึงขั้นตอนถัดไป");
+    expect(rows[5].querySelector(".print-step-hint")).toHaveTextContent("7 วันทำการถึงขั้นตอนถัดไป");
   });
 
   it("shows the four-day opening interval and downstream date ranges for the small-budget timeline", () => {
@@ -897,7 +896,7 @@ describe("TimelineDetail", () => {
     render(
       <TimelineDetail
         projectId="project-1"
-        initialProject={smallBudgetProjectWithPresentDate(true)}
+        initialProject={smallBudgetProjectWithPresentDate()}
       />,
     );
 
@@ -961,18 +960,21 @@ describe("TimelineDetail", () => {
   });
 
   it.each([
-    [2, "2026-07-07", 31, "ไม่เป็นไปตาม SLA"],
-    [8, "2026-07-22", 30, "เป็นไปตาม SLA"],
-  ] as const)("updates the displayed duration and SLA after saving step %i", async (order, newDate, workingDays, slaStatus) => {
+    [2, "2026-07-07", 1, "วันจันทร์ 6 ก.ค. 2569", 31, "ไม่เป็นไปตาม SLA"],
+    [6, "2026-07-15", 2, "วันจันทร์ 13 ก.ค. 2569 - วันอังคาร 14 ก.ค. 2569", 29, "ไม่เป็นไปตาม SLA"],
+    [8, "2026-07-22", 1, "วันอังคาร 21 ก.ค. 2569", 30, "เป็นไปตาม SLA"],
+  ] as const)("updates the stage dates, durations and SLA after saving step %i", async (order, newDate, previousDays, previousDate, workingDays, slaStatus) => {
     const user = userEvent.setup();
     const project = selectiveMethodProjectFixture();
-    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={async (stepOrder, date) => {
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={async (stepOrder, date, _version, confirmShortening) => {
+      if (!confirmShortening) throw new ApiError("DURATION_SHORTER_THAN_TEMPLATE", "ระยะใหม่สั้นกว่าค่าแม่แบบ", 422);
       const changed = adjustMilestone({
         milestones: project.steps,
         processEndDate: project.processEndDate,
         isProcessEndManuallyAdjusted: project.isProcessEndManuallyAdjusted,
       }, stepOrder, date, new Set());
-      return { ...project, steps: changed.milestones, processEndDate: changed.processEndDate };
+      const updated = { ...project, steps: changed.milestones, processEndDate: changed.processEndDate };
+      return { ...updated, timelineSummary: summarizeTimeline(updated, new Set()) };
     }} />);
 
     const summary = within(screen.getByTestId("timeline-summary"));
@@ -982,8 +984,13 @@ describe("TimelineDetail", () => {
     await user.type(screen.getByLabelText("วันที่ใหม่"), newDate);
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
 
-    expect(summary.getByText(`${workingDays} วันทำการ`)).toBeInTheDocument();
+    await waitFor(() => expect(summary.getByText(`${workingDays} วันทำการ`)).toBeInTheDocument());
     expect(summary.getByText(slaStatus, { exact: true })).toBeInTheDocument();
+    expect(swalFire).toHaveBeenCalledWith(expect.objectContaining({ title: "ยืนยันการปรับระยะเวลา?" }));
+    const previousRow = screen.getAllByTestId("timeline-step")[order - 2];
+    expect(within(previousRow).getByText(previousDate)).toBeInTheDocument();
+    expect(previousRow.querySelector(".print-step-hint")).toHaveTextContent(`${previousDays} วันทำการถึงขั้นตอนถัดไป`);
+    expect(within(within(previousRow).getByTestId("timeline-step-tooltip")).getByText(`${previousDays} วันทำการถึงขั้นตอนถัดไป`)).toBeInTheDocument();
     expect(screen.getByTestId("print-total-days")).toHaveTextContent(`${workingDays} วันทำการ`);
     expect(within(screen.getByTestId("print-status")).getByText(slaStatus, { exact: true })).toBeInTheDocument();
   });

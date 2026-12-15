@@ -9,8 +9,10 @@ import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
 import {
   APPROVED_TEMPLATE_STEPS,
   approvedTemplateStepsForBudgetCategory,
+  defaultTimelineWorkingDays,
   SELECTIVE_METHOD_TEMPLATE_STEPS,
 } from "@/lib/schedule/approved-template";
+import { addWorkingDays } from "@/lib/schedule/date";
 import { buildTimeline } from "@/lib/schedule/engine";
 import type {
   ListProjectsFilter,
@@ -361,18 +363,64 @@ describe("ProjectService", () => {
     const { service, repository } = makeService(new Set(["2026-07-08"]));
     const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", startDate: "2026-07-06" });
     const initialSummary = (await service.get(project.id)).timelineSummary;
-    expect(initialSummary).toEqual({ workingDays: 32, slaStatus: "SLA_COMPLIANT" });
+    expect(initialSummary).toMatchObject({ workingDays: 32, slaStatus: "SLA_COMPLIANT" });
 
     const updated = await service.adjustStep(project.id, {
       order, newDate, version: project.version, confirmShortening: true, confirmOverwrite: false,
     });
 
-    expect(updated.timelineSummary).toEqual({ workingDays, slaStatus });
+    expect(updated.timelineSummary).toMatchObject({ workingDays, slaStatus });
     expect(updated.projectStatusType).toBe("SLA_COMPLIANT");
     expect((await repository.findById(project.id))?.timelineSummary).toBeUndefined();
     expect((await service.get(project.id)).timelineSummary).toEqual(updated.timelineSummary);
     const reset = await service.resetSchedule(project.id, updated.version);
     expect(reset.timelineSummary).toEqual(initialSummary);
+  });
+
+  it.each([
+    ["ONE_TO_FIVE_MILLION", 4],
+    ["FIVE_TO_TEN_MILLION", 7],
+    ["TEN_TO_TWENTY_MILLION", 7],
+    ["ABOVE_TWENTY_MILLION", 7],
+    ["SELECTIVE_METHOD", 6],
+    ["SPECIFIC_METHOD_UNDER_500K", 4],
+    ["SPECIFIC_METHOD_OVER_500K", 5],
+  ] as const)("updates the step duration, total and SLA when moving the bid date for %s", async (budgetCategory, order) => {
+    const holidays = new Set(["2026-07-08", "2026-07-28"]);
+    const { service } = makeService(holidays);
+    const { project } = await service.create({ budgetCategory, startDate: "2026-07-06" });
+    const previous = project.steps[order - 2];
+    const newDate = addWorkingDays(previous.scheduledDate, 2, holidays);
+
+    const updated = await service.adjustStep(project.id, {
+      order, newDate, version: project.version, confirmShortening: true, confirmOverwrite: false,
+    });
+
+    expect(updated.steps[order - 1].scheduledDate).toBe(newDate);
+    expect(updated.timelineSummary).toEqual({
+      stepWorkingDays: project.steps.map((step) => step.order === previous.order ? 2 : step.workingDaysToNext),
+      workingDays: defaultTimelineWorkingDays(budgetCategory) - previous.workingDaysToNext + 2,
+      slaStatus: "SLA_NON_COMPLIANT",
+    });
+    expect((await service.get(project.id)).timelineSummary).toEqual(updated.timelineSummary);
+  });
+
+  it("restores the automatic Present duration immediately when an earlier date replaces its selection", async () => {
+    const { service } = makeService();
+    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", startDate: "2026-07-06" });
+    const chosenPresent = await service.adjustStep(project.id, {
+      order: 8, newDate: project.steps[7].scheduledDate, version: project.version, confirmShortening: false, confirmOverwrite: false,
+    });
+    expect(chosenPresent.timelineSummary).toMatchObject({ workingDays: 31, slaStatus: "SLA_COMPLIANT" });
+
+    const updated = await service.adjustStep(project.id, {
+      order: 6, newDate: "2026-07-15", version: chosenPresent.version, confirmShortening: true, confirmOverwrite: true,
+    });
+
+    expect(updated.steps[7]).toMatchObject({ workingDaysToNext: 2, isDateManuallyAdjusted: false });
+    expect(updated.timelineSummary?.stepWorkingDays[7]).toBe(2);
+    expect(updated.timelineSummary).toMatchObject({ workingDays: 29, slaStatus: "SLA_NON_COMPLIANT" });
+    expect(await service.get(project.id)).toEqual(updated);
   });
 
   it("keeps a shortened review stage outside SLA after a Present day is selected", async () => {
@@ -385,8 +433,8 @@ describe("ProjectService", () => {
       order: 8, newDate: review.steps[7].scheduledDate, version: review.version, confirmShortening: false, confirmOverwrite: false,
     });
 
-    expect(review.timelineSummary).toEqual({ workingDays: 31, slaStatus: "SLA_NON_COMPLIANT" });
-    expect(present.timelineSummary).toEqual({ workingDays: 30, slaStatus: "SLA_NON_COMPLIANT" });
+    expect(review.timelineSummary).toMatchObject({ workingDays: 31, slaStatus: "SLA_NON_COMPLIANT" });
+    expect(present.timelineSummary).toMatchObject({ workingDays: 30, slaStatus: "SLA_NON_COMPLIANT" });
   });
 
   it("flags a shortened stage even when a longer stage offsets it", async () => {
@@ -399,7 +447,7 @@ describe("ProjectService", () => {
       order: 3, newDate: "2026-07-10", version: shortened.version, confirmShortening: false, confirmOverwrite: false,
     });
 
-    expect(extended.timelineSummary).toEqual({ workingDays: 33, slaStatus: "SLA_NON_COMPLIANT" });
+    expect(extended.timelineSummary).toMatchObject({ workingDays: 33, slaStatus: "SLA_NON_COMPLIANT" });
   });
 
   it("keeps a selected committee day and restores its two-day default on reset for the selective method", async () => {

@@ -16,6 +16,8 @@ import {
   isBidSubmissionMilestone,
   isPresentMilestone,
   LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS,
+  PRESENT_WINDOW_WORKING_DAYS,
+  SELECTIVE_PRESENT_WINDOW_WORKING_DAYS,
 } from "@/lib/schedule/milestone-kind";
 import type { HolidayCalendarReader, ProjectRepository } from "./repository";
 import { createProjectSchema, listProjectsSchema, updateBidSubmissionTimeSchema, versionSchema } from "./schema";
@@ -68,13 +70,13 @@ export class ProjectService {
     const present = project.steps[presentIndex];
     const hasFixedFollowingDate = project.projectStatusType === "SLA_NON_COMPLIANT" &&
       project.steps[presentIndex + 1]?.isDateManuallyAdjusted;
-    const defaultPresentDays = project.budgetCategory === "SELECTIVE_METHOD" ? 2 : 3;
+    const defaultPresentDays = this.presentWindowWorkingDays(project);
     if (
       !present ||
       present.isDateManuallyAdjusted ||
       hasFixedFollowingDate ||
       present.workingDaysToNext === defaultPresentDays ||
-      present.workingDaysToNext === 3
+      present.workingDaysToNext === PRESENT_WINDOW_WORKING_DAYS
     ) {
       return this.withTimelineSummary(project, holidays);
     }
@@ -180,6 +182,7 @@ export class ProjectService {
         negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project)
           ? LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS
           : undefined,
+        presentWindowWorkingDays: this.presentWindowWorkingDays(project),
       },
     );
     return this.replaceTimeline(project, changed, input.version, holidays);
@@ -344,6 +347,12 @@ export class ProjectService {
 
   private withTimelineSummary(project: ProjectRecord, holidays: ReadonlySet<string>): ProjectRecord {
     return { ...project, timelineSummary: summarizeTimeline(project, holidays) };
+  }
+
+  private presentWindowWorkingDays(project: ProjectRecord): number {
+    return project.budgetCategory === "SELECTIVE_METHOD"
+      ? SELECTIVE_PRESENT_WINDOW_WORKING_DAYS
+      : PRESENT_WINDOW_WORKING_DAYS;
   }
 
   private async replaceTimeline(
