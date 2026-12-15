@@ -193,7 +193,8 @@ describe("ProjectService", () => {
     const anchored = await service.adjustStep(project.id, { order: 3, newDate: "2026-07-20", version: project.version, confirmShortening: false, confirmOverwrite: false });
     await expect(service.adjustStep(project.id, { order: 2, newDate: "2026-07-21", version: anchored.version, confirmShortening: false, confirmOverwrite: true }))
       .rejects.toThrow("MANUAL_DATE_CONFLICT");
-    expect(await repository.findById(project.id)).toEqual(anchored);
+    const saved = await repository.findById(project.id);
+    expect({ ...saved, timelineSummary: anchored.timelineSummary }).toEqual(anchored);
   });
 
   it.each(["SLA_COMPLIANT", undefined] as const)("retains strict same-day rejection for SLA status %s", async (projectStatusType) => {
@@ -351,6 +352,54 @@ describe("ProjectService", () => {
     expect(result.project.steps.slice(1, 4).map((step) => step.scheduledDate)).toEqual([
       "2026-11-27", "2026-11-30", "2026-12-01",
     ]);
+  });
+
+  it.each([
+    [2, "2026-07-07", 31, "SLA_NON_COMPLIANT"],
+    [8, "2026-07-23", 30, "SLA_COMPLIANT"],
+  ] as const)("recounts working days and assesses SLA after shortening step %i", async (order, newDate, workingDays, slaStatus) => {
+    const { service, repository } = makeService(new Set(["2026-07-08"]));
+    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", startDate: "2026-07-06" });
+    const initialSummary = (await service.get(project.id)).timelineSummary;
+    expect(initialSummary).toEqual({ workingDays: 32, slaStatus: "SLA_COMPLIANT" });
+
+    const updated = await service.adjustStep(project.id, {
+      order, newDate, version: project.version, confirmShortening: true, confirmOverwrite: false,
+    });
+
+    expect(updated.timelineSummary).toEqual({ workingDays, slaStatus });
+    expect(updated.projectStatusType).toBe("SLA_COMPLIANT");
+    expect((await repository.findById(project.id))?.timelineSummary).toBeUndefined();
+    expect((await service.get(project.id)).timelineSummary).toEqual(updated.timelineSummary);
+    const reset = await service.resetSchedule(project.id, updated.version);
+    expect(reset.timelineSummary).toEqual(initialSummary);
+  });
+
+  it("keeps a shortened review stage outside SLA after a Present day is selected", async () => {
+    const { service } = makeService();
+    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", startDate: "2026-07-06" });
+    const review = await service.adjustStep(project.id, {
+      order: 7, newDate: project.steps[6].scheduledDate, version: project.version, confirmShortening: false, confirmOverwrite: false,
+    });
+    const present = await service.adjustStep(project.id, {
+      order: 8, newDate: review.steps[7].scheduledDate, version: review.version, confirmShortening: false, confirmOverwrite: false,
+    });
+
+    expect(review.timelineSummary).toEqual({ workingDays: 31, slaStatus: "SLA_NON_COMPLIANT" });
+    expect(present.timelineSummary).toEqual({ workingDays: 30, slaStatus: "SLA_NON_COMPLIANT" });
+  });
+
+  it("flags a shortened stage even when a longer stage offsets it", async () => {
+    const { service } = makeService();
+    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", startDate: "2026-07-06" });
+    const shortened = await service.adjustStep(project.id, {
+      order: 2, newDate: "2026-07-07", version: project.version, confirmShortening: true, confirmOverwrite: false,
+    });
+    const extended = await service.adjustStep(project.id, {
+      order: 3, newDate: "2026-07-10", version: shortened.version, confirmShortening: false, confirmOverwrite: false,
+    });
+
+    expect(extended.timelineSummary).toEqual({ workingDays: 33, slaStatus: "SLA_NON_COMPLIANT" });
   });
 
   it("keeps a selected committee day and restores its two-day default on reset for the selective method", async () => {
@@ -563,7 +612,7 @@ describe("ProjectService", () => {
     const opened = await service.get(saved.id);
     let updated = opened;
     if (manual) {
-      expect(opened).toEqual(saved);
+      expect(opened).toMatchObject(saved);
       const rescheduled = await service.adjustStep(saved.id, {
         order: 1,
         newDate: saved.startDate,
@@ -578,7 +627,8 @@ describe("ProjectService", () => {
     expect(updated.steps).toHaveLength(stepCount);
     expect(updated.processEndDate).toBe(signingDate);
     expect(updated.version).toBe(saved.version + (manual ? 2 : 1));
-    expect(await repository.findById(saved.id)).toEqual(updated);
+    const stored = await repository.findById(saved.id);
+    expect({ ...stored, timelineSummary: updated.timelineSummary }).toEqual(updated);
     expect(await service.get(saved.id)).toEqual(updated);
   });
 
@@ -718,7 +768,7 @@ describe("ProjectService", () => {
       steps: oldTimeline.milestones,
     });
 
-    expect(await service.get(oldProject.id)).toEqual(oldProject);
+    expect(await service.get(oldProject.id)).toMatchObject(oldProject);
     const reset = await service.resetSchedule(oldProject.id, oldProject.version);
 
     expect(reset.steps).toHaveLength(11);
@@ -850,7 +900,8 @@ describe("ProjectService", () => {
     const invalidConfirmation = JSON.parse('{"confirmReset":"true"}');
     await expect(service.updateDetails(saved.id, { ...changeMethod, ...invalidConfirmation }))
       .rejects.toThrow("SCHEDULE_RESET_CONFIRMATION_REQUIRED");
-    expect(await repository.findById(saved.id)).toEqual(saved);
+    const stored = await repository.findById(saved.id);
+    expect({ ...stored, timelineSummary: saved.timelineSummary }).toEqual(saved);
 
     const changed = await service.updateDetails(saved.id, { ...changeMethod, confirmReset: true });
 

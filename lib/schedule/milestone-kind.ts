@@ -17,6 +17,7 @@ export function isPresentMilestone(label: string): boolean {
 
 export const DOCUMENT_REVIEW_WINDOW_WORKING_DAYS = 2;
 export const NEGOTIATION_WINDOW_WORKING_DAYS = 2;
+export const LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS = 3;
 
 export function isSelectableDocumentReviewMilestone(step: {
   order: number;

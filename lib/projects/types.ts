@@ -5,6 +5,11 @@ import type { ProjectStatusType } from "./project-status";
 
 export type ScheduleStatus = "NORMAL" | "NEEDS_REVIEW";
 
+export type TimelineSummary = {
+  workingDays: number;
+  slaStatus: ProjectStatusType;
+};
+
 export type ProjectRecord = {
   id: string;
   name: string;
@@ -25,16 +30,17 @@ export type ProjectRecord = {
   createdAt: string;
   updatedAt: string;
   steps: ScheduledMilestone[];
+  timelineSummary?: TimelineSummary;
 };
 
 export type NewProjectRecord = Omit<
   ProjectRecord,
-  "id" | "version" | "createdAt" | "updatedAt"
+  "id" | "version" | "createdAt" | "updatedAt" | "timelineSummary"
 >;
 
 export type ProjectReplacement = Omit<
   ProjectRecord,
-  "id" | "version" | "createdAt" | "updatedAt"
+  "id" | "version" | "createdAt" | "updatedAt" | "timelineSummary"
 >;
 
 export type ListProjectsFilter = {

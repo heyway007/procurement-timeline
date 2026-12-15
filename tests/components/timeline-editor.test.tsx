@@ -960,23 +960,32 @@ describe("TimelineDetail", () => {
     expect(backLink.parentElement).toHaveClass("timeline-detail-actions", "justify-between");
   });
 
-  it("marks a shortened manually adjusted timeline as not meeting SLA", () => {
-    const shortened = {
-      ...projectFixture(),
-      projectStatusType: "SLA_NON_COMPLIANT" as const,
-      steps: projectFixture().steps.map((step, index) =>
-        index === 0
-          ? { ...step, workingDaysToNext: 1, isDateManuallyAdjusted: true }
-          : step,
-      ),
-    };
+  it.each([
+    [2, "2026-07-07", 31, "ไม่เป็นไปตาม SLA"],
+    [8, "2026-07-22", 30, "เป็นไปตาม SLA"],
+  ] as const)("updates the displayed duration and SLA after saving step %i", async (order, newDate, workingDays, slaStatus) => {
+    const user = userEvent.setup();
+    const project = selectiveMethodProjectFixture();
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={async (stepOrder, date) => {
+      const changed = adjustMilestone({
+        milestones: project.steps,
+        processEndDate: project.processEndDate,
+        isProcessEndManuallyAdjusted: project.isProcessEndManuallyAdjusted,
+      }, stepOrder, date, new Set());
+      return { ...project, steps: changed.milestones, processEndDate: changed.processEndDate };
+    }} />);
 
-    render(<TimelineDetail projectId="project-1" initialProject={shortened} />);
+    const summary = within(screen.getByTestId("timeline-summary"));
+    expect(summary.getByText("32 วันทำการ")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${order}` }));
+    await user.clear(screen.getByLabelText("วันที่ใหม่"));
+    await user.type(screen.getByLabelText("วันที่ใหม่"), newDate);
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
 
-    expect(screen.getByTestId("print-total-days")).toHaveTextContent(
-      "37 วันทำการ",
-    );
-    expect(screen.getByTestId("print-status")).toHaveTextContent("ไม่เป็นไปตาม SLA");
+    expect(summary.getByText(`${workingDays} วันทำการ`)).toBeInTheDocument();
+    expect(summary.getByText(slaStatus, { exact: true })).toBeInTheDocument();
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent(`${workingDays} วันทำการ`);
+    expect(within(screen.getByTestId("print-status")).getByText(slaStatus, { exact: true })).toBeInTheDocument();
   });
 
   it("hides the procurement unit prefix from existing timeline labels", () => {

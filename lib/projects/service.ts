@@ -12,10 +12,15 @@ import {
   usesLegacySpecificMethodTemplate,
 } from "@/lib/schedule/approved-template";
 import type { ScheduledTimeline } from "@/lib/schedule/types";
-import { isBidSubmissionMilestone, isPresentMilestone } from "@/lib/schedule/milestone-kind";
+import {
+  isBidSubmissionMilestone,
+  isPresentMilestone,
+  LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS,
+} from "@/lib/schedule/milestone-kind";
 import type { HolidayCalendarReader, ProjectRepository } from "./repository";
 import { createProjectSchema, listProjectsSchema, updateBidSubmissionTimeSchema, versionSchema } from "./schema";
 import { defaultBudgetForCategory, generatedProjectName } from "./auto-values";
+import { summarizeTimeline } from "./timeline-summary";
 import type {
   AdjustStepInput,
   CreateProjectInput,
@@ -38,13 +43,13 @@ export class ProjectService {
 
   async get(id: string): Promise<ProjectRecord> {
     const project = await this.getRaw(id);
+    const holidays = await this.calendar.listHolidayDates();
     if (usesLegacySpecificMethodTemplate(project)) {
       // The old template has steps with no equivalent in the shorter schedule.
       if (project.isProcessEndManuallyAdjusted || project.steps.some((step) => step.isDateManuallyAdjusted)) {
-        return project;
+        return this.withTimelineSummary(project, holidays);
       }
-      const holidays = await this.calendar.listHolidayDates();
-      if (!isWorkingDay(project.startDate, holidays)) return project;
+      if (!isWorkingDay(project.startDate, holidays)) return this.withTimelineSummary(project, holidays);
       const timeline = buildTimeline(
         approvedTemplateStepsForProjectStatus(project.projectStatusType, project.budgetCategory),
         project.startDate,
@@ -54,7 +59,7 @@ export class ProjectService {
         return await this.replaceTimeline(project, timeline, project.version, holidays);
       } catch (error) {
         if (error instanceof Error && error.message === "PROJECT_VERSION_CONFLICT") {
-          return this.getRaw(id);
+          return this.withTimelineSummary(await this.getRaw(id), holidays);
         }
         throw error;
       }
@@ -71,9 +76,8 @@ export class ProjectService {
       present.workingDaysToNext === defaultPresentDays ||
       present.workingDaysToNext === 3
     ) {
-      return project;
+      return this.withTimelineSummary(project, holidays);
     }
-    const holidays = await this.calendar.listHolidayDates();
     const legacyTimeline = this.toTimeline({
       ...project,
       steps: project.steps.map((step) =>
@@ -89,6 +93,7 @@ export class ProjectService {
       timeline,
       project.version,
       recalculated.kind === "ok" ? "NORMAL" : "NEEDS_REVIEW",
+      holidays,
     );
   }
 
@@ -172,7 +177,9 @@ export class ProjectService {
         allowSameDay: isNonSla,
         preserveManualDates: isNonSla,
         // The saved 13-step specific-method template used a three-day negotiation window.
-        negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project) ? 3 : undefined,
+        negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project)
+          ? LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS
+          : undefined,
       },
     );
     return this.replaceTimeline(project, changed, input.version, holidays);
@@ -219,10 +226,10 @@ export class ProjectService {
       throw new Error("SCHEDULE_RESET_CONFIRMATION_REQUIRED");
     }
 
+    const holidays = await this.calendar.listHolidayDates();
     let timeline = this.toTimeline(project);
     let scheduleStatus = project.scheduleStatus;
     if (shouldResetSchedule || preserveStartDates) {
-      const holidays = await this.calendar.listHolidayDates();
       timeline = shouldResetSchedule ? buildTimeline(
           approvedTemplateStepsForProjectStatus(projectStatusType, parsed.budgetCategory),
           parsed.startDate,
@@ -262,7 +269,7 @@ export class ProjectService {
     );
     if (result.kind === "not_found") throw new Error("PROJECT_NOT_FOUND");
     if (result.kind === "conflict") throw new Error("PROJECT_VERSION_CONFLICT");
-    return result.project;
+    return this.withTimelineSummary(result.project, holidays);
   }
 
   async adjustEnd(
@@ -286,7 +293,7 @@ export class ProjectService {
       if (actualDurationToNext !== last.workingDaysToNext) {
         throw new Error("SIGNING_DATE_MUST_FOLLOW_WINNER_ANNOUNCEMENT");
       }
-      return project;
+      return this.withTimelineSummary(project, holidays);
     }
     if (!isNonSla && actualDurationToNext < last.workingDaysToNext && !confirmShortening) {
       throw new Error("DURATION_SHORTER_THAN_TEMPLATE");
@@ -335,17 +342,22 @@ export class ProjectService {
     };
   }
 
+  private withTimelineSummary(project: ProjectRecord, holidays: ReadonlySet<string>): ProjectRecord {
+    return { ...project, timelineSummary: summarizeTimeline(project, holidays) };
+  }
+
   private async replaceTimeline(
     project: ProjectRecord,
     timeline: ScheduledTimeline,
     expectedVersion: number,
     holidays?: ReadonlySet<string>,
   ): Promise<ProjectRecord> {
+    const holidayDates = holidays ?? await this.calendar.listHolidayDates();
     const scheduleStatus = project.projectStatusType === "SLA_NON_COMPLIANT" &&
-      recalculateWithManualAnchors(timeline, holidays ?? await this.calendar.listHolidayDates(), {
+      recalculateWithManualAnchors(timeline, holidayDates, {
         allowSameDay: true,
       }).kind === "conflict" ? "NEEDS_REVIEW" : "NORMAL";
-    return this.replaceProjectTimeline(project, timeline, expectedVersion, scheduleStatus);
+    return this.replaceProjectTimeline(project, timeline, expectedVersion, scheduleStatus, holidayDates);
   }
 
   private async replaceProjectTimeline(
@@ -353,6 +365,7 @@ export class ProjectService {
     timeline: ScheduledTimeline,
     expectedVersion: number,
     scheduleStatus: ProjectRecord["scheduleStatus"],
+    holidays: ReadonlySet<string>,
   ): Promise<ProjectRecord> {
     const replacement: ProjectReplacement = {
       name: project.name,
@@ -378,6 +391,6 @@ export class ProjectService {
     );
     if (result.kind === "not_found") throw new Error("PROJECT_NOT_FOUND");
     if (result.kind === "conflict") throw new Error("PROJECT_VERSION_CONFLICT");
-    return result.project;
+    return this.withTimelineSummary(result.project, holidays);
   }
 }

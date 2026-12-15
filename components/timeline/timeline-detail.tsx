@@ -34,6 +34,7 @@ import { ProjectDetailsEditor } from "@/components/timeline/project-details-edit
 import type { ProjectRecord } from "@/lib/projects/types";
 import { formatProjectName } from "@/lib/projects/name";
 import { budgetCategoryLabel } from "@/lib/projects/budget-category";
+import { summarizeTimeline } from "@/lib/projects/timeline-summary";
 import {
   adjustProjectStep,
   ApiError,
@@ -45,7 +46,6 @@ import {
 } from "@/lib/ui/api-client";
 import {
   EBIDDING_COMMITTEE_REPORT_DETAILS,
-  timelineWorkingDays,
   usesCurrentSpecificMethodTemplate,
 } from "@/lib/schedule/approved-template";
 import { addWorkingDays } from "@/lib/schedule/date";
@@ -118,10 +118,6 @@ type StepTooltipPosition = {
   arrowLeft: number;
   placement: "above" | "below";
 };
-
-function slaStatusText(project: ProjectRecord): string {
-  return projectStatusTypeLabel(project.projectStatusType);
-}
 
 type StepPresentation = {
   title: string;
@@ -592,7 +588,8 @@ export function TimelineDetail({
   const specificMethodPresentation = usesCurrentSpecificMethodTemplate(project)
     ? SPECIFIC_METHOD_PRESENTATIONS[project.budgetCategory]
     : undefined;
-  const totalWorkingDays = timelineWorkingDays(project);
+  const { workingDays: totalWorkingDays, slaStatus } = project.timelineSummary ?? summarizeTimeline(project, holidayDates);
+  const slaStatusText = projectStatusTypeLabel(slaStatus);
 
   function closeProjectDetailsEditor() {
     setEditingProjectDetails(false);
@@ -678,7 +675,7 @@ export function TimelineDetail({
           </div>
           <div className="timeline-summary-stat timeline-summary-stat--status">
             <span className="timeline-summary-stat-icon"><FontAwesomeIcon icon={faShieldHalved} aria-hidden="true" /></span>
-            <div className="min-w-0 flex-1"><p>สถานะโครงการ</p><strong className="break-words whitespace-normal">{slaStatusText(project)}</strong></div>
+            <div className="min-w-0 flex-1"><p>สถานะโครงการ</p><strong className="break-words whitespace-normal">{slaStatusText}</strong></div>
           </div>
         </div>
         <dl className="print-summary print-only text-sm">
@@ -696,7 +693,7 @@ export function TimelineDetail({
           </div>
           <div data-testid="print-status" className="timeline-print-summary-item timeline-print-summary-item--status min-w-0">
             <dt><span className="timeline-print-summary-icon"><FontAwesomeIcon icon={faShieldHalved} aria-hidden="true" /></span><span className="timeline-print-summary-label break-words whitespace-normal">สถานะโครงการ</span></dt>
-            <dd className="min-w-0 break-words whitespace-normal">{slaStatusText(project)}</dd>
+            <dd className="min-w-0 break-words whitespace-normal">{slaStatusText}</dd>
           </div>
         </dl>
         <dl data-testid="print-owner" className="timeline-print-owner print-only min-w-0">
