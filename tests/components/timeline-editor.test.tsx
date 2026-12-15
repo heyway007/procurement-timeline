@@ -629,15 +629,17 @@ describe("TimelineDetail", () => {
     expect(within(rows[5]).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันพุธ 29 ก.ค. 2569")).toBeInTheDocument();
   });
 
-  it("shows small-budget date ranges for document pickup, committee selection, and the final appeal period", () => {
+  it("shows the four-day opening interval and downstream date ranges for the small-budget timeline", () => {
     render(<TimelineDetail projectId="project-1" initialProject={smallBudgetProjectFixture()} />);
 
     const rows = screen.getAllByTestId("timeline-step");
     expect(rows).toHaveLength(10);
-    expect(screen.getAllByText(/29 วันทำการ/)).not.toHaveLength(0);
-    expect(within(rows[2]).getByText("วันพฤหัสบดี 9 ก.ค. 2569 - วันพุธ 15 ก.ค. 2569")).toBeInTheDocument();
-    expect(within(rows[6]).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันอังคาร 28 ก.ค. 2569")).toBeInTheDocument();
-    expect(within(rows[9]).getByText("วันพุธ 5 ส.ค. 2569 - วันพฤหัสบดี 13 ส.ค. 2569")).toBeInTheDocument();
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("31 วันทำการ");
+    expect(within(rows[0]).getAllByText("4 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[1]).getByText("วันศุกร์ 10 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("วันจันทร์ 13 ก.ค. 2569 - วันศุกร์ 17 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[6]).getByText("วันจันทร์ 27 ก.ค. 2569 - วันพฤหัสบดี 30 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[9]).getByText("วันศุกร์ 7 ส.ค. 2569 - วันจันทร์ 17 ส.ค. 2569")).toBeInTheDocument();
     expect(rows[1]).not.toHaveTextContent(" - ");
     expect(rows[7]).not.toHaveTextContent(" - ");
   });
@@ -865,7 +867,7 @@ describe("TimelineDetail", () => {
     );
 
     const rows = screen.getAllByTestId("timeline-step");
-    expect(within(rows[5]).getByText("วันจันทร์ 20 ก.ค. 2569 - วันพุธ 22 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[5]).getByText("วันพุธ 22 ก.ค. 2569 - วันศุกร์ 24 ก.ค. 2569")).toBeInTheDocument();
     expect(within(rows[5]).getAllByText("3 วันทำการจากขั้นตอนก่อนหน้า")[0]).toBeInTheDocument();
   });
 

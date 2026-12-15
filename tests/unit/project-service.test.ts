@@ -578,8 +578,8 @@ describe("ProjectService", () => {
     expect(reset.processEndDate).toBe("2026-09-02");
   });
 
-  it("creates the reduced 1,000,000-5,000,000 baht category timeline", async () => {
-    const { service } = makeService();
+  it("creates the reduced timeline and schedules the announcement after four working days", async () => {
+    const { service } = makeService(new Set(["2026-07-07"]));
 
     const result = await service.create({
       name: "โครงการช่วงหนึ่ง",
@@ -592,8 +592,9 @@ describe("ProjectService", () => {
 
     expect(result.project.steps).toHaveLength(10);
     expect(result.project.steps.map((step) => step.workingDaysToNext)).toEqual([
-      2, 1, 5, 1, 1, 3, 4, 4, 1, 7,
+      4, 1, 5, 1, 1, 3, 4, 4, 1, 7,
     ]);
+    expect(result.project.steps[1].scheduledDate).toBe("2026-07-13");
     expect(result.project.steps.some((step) => step.label.includes("ประกาศร่าง"))).toBe(false);
     expect(result.project.steps.some((step) => step.label.includes("เผยแพร่ร่าง"))).toBe(false);
   });
@@ -692,7 +693,7 @@ describe("ProjectService", () => {
 
     expect(reset.steps).toHaveLength(10);
     expect(reset.steps.map((step) => step.workingDaysToNext)).toEqual([
-      2, 1, 5, 1, 1, 3, 4, 4, 1, 7,
+      4, 1, 5, 1, 1, 3, 4, 4, 1, 7,
     ]);
     expect(reset.steps.map((step) => step.order)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10,

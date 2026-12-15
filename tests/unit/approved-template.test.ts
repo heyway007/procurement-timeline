@@ -34,12 +34,12 @@ describe("approved procurement template", () => {
     ).toBe(true);
   });
 
-  it("uses the reduced 1,000,000-5,000,000 baht timeline from the approved image", () => {
+  it("uses the 10-step timeline for 500,001-5,000,000 baht", () => {
     const steps = approvedTemplateStepsForBudgetCategory("ONE_TO_FIVE_MILLION");
 
     expect(steps).toHaveLength(10);
     expect(steps.map((step) => step.workingDaysToNext)).toEqual([
-      2, 1, 5, 1, 1, 3, 4, 4, 1, 7,
+      4, 1, 5, 1, 1, 3, 4, 4, 1, 7,
     ]);
     expect(steps.map((step) => step.order)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
@@ -80,7 +80,7 @@ describe("approved procurement template", () => {
   });
 
   it.each([
-    ["ONE_TO_FIVE_MILLION", [2, 1, 5, 1, 1, 3, 4, 3, 1, 7]],
+    ["ONE_TO_FIVE_MILLION", [4, 1, 5, 1, 1, 3, 4, 3, 1, 7]],
     ["FIVE_TO_TEN_MILLION", [3, 1, 3, 3, 1, 10, 1, 1, 3, 4, 3, 1, 7]],
     ["TEN_TO_TWENTY_MILLION", [3, 1, 3, 3, 1, 10, 1, 1, 3, 4, 3, 1, 7]],
     ["ABOVE_TWENTY_MILLION", [3, 1, 3, 3, 1, 18, 1, 1, 3, 4, 3, 1, 7]],
@@ -103,6 +103,8 @@ describe("approved procurement template", () => {
   );
 
   it.each([
+    ["ONE_TO_FIVE_MILLION", "SLA_COMPLIANT", 31],
+    ["ONE_TO_FIVE_MILLION", "SLA_NON_COMPLIANT", 30],
     ["SPECIFIC_METHOD_OVER_500K", "SLA_COMPLIANT", 16],
     ["SPECIFIC_METHOD_UNDER_500K", "SLA_COMPLIANT", 8],
     ["SELECTIVE_METHOD", "SLA_COMPLIANT", 31],

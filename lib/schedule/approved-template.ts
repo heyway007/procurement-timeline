@@ -225,7 +225,7 @@ function mergedSmallBudgetOpeningStep(): TemplateStep {
   return {
     ...reportStep,
     label: `${reportStep.label} + ${announcementStep.label}`,
-    workingDaysToNext: 2,
+    workingDaysToNext: 4,
   };
 }
 
