@@ -44,7 +44,7 @@ import {
   updateBidSubmissionTime,
 } from "@/lib/ui/api-client";
 import {
-  COMMITTEE_REPORT_DOCUMENTS,
+  EBIDDING_COMMITTEE_REPORT_DETAILS,
   timelineWorkingDays,
   usesCurrentSpecificMethodTemplate,
 } from "@/lib/schedule/approved-template";
@@ -128,11 +128,6 @@ type StepPresentation = {
   subtitle?: string;
 };
 
-const COMMITTEE_REPORT_DOCUMENTS_PRESENTATION: StepPresentation = {
-  title: "จัดทำเอกสาร",
-  subtitle: "รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม",
-};
-
 const SELECTIVE_METHOD_STEP_PRESENTATIONS: Record<number, StepPresentation> = {
   1: { title: "จัดทำเอกสาร", subtitle: "รายงานขอซื้อขอจ้าง • แต่งตั้งคณะกรรมการ" },
   2: { title: "จัดทำเอกสาร", subtitle: "รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
@@ -143,7 +138,7 @@ const SELECTIVE_METHOD_STEP_PRESENTATIONS: Record<number, StepPresentation> = {
   7: { title: "ตรวจสอบเอกสารเสนอราคา", subtitle: "เลือกวันใดวันหนึ่ง" },
   8: { title: "กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", subtitle: "เลือกวันใดวันหนึ่ง" },
   9: { title: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา" },
-  10: COMMITTEE_REPORT_DOCUMENTS_PRESENTATION,
+  10: { title: "จัดทำเอกสาร", subtitle: "รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม" },
   11: { title: "จัดทำเอกสาร", subtitle: "รายงานผลพิจารณา • ประกาศผู้ชนะ" },
   12: { title: "ประกาศผู้ชนะการเสนอราคา", subtitle: "บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },
   13: { title: "ระยะเวลาอุทธรณ์", subtitle: "ติดต่อให้ผู้รับจ้างนำส่งเอกสารเพื่อทำสัญญาและวางหลักประกันสัญญา" },
@@ -242,8 +237,8 @@ function stepPresentation(
   if (label.startsWith("คณะกรรมการฯ")) {
     return { title: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา" };
   }
-  if (label === COMMITTEE_REPORT_DOCUMENTS.label) {
-    return COMMITTEE_REPORT_DOCUMENTS_PRESENTATION;
+  if (label.startsWith("จัดทำเอกสาร รายงานการประชุม") && label.includes("แบบแจ้งเหตุผลเพิ่มเติม")) {
+    return { title: "จัดทำเอกสาร", subtitle: EBIDDING_COMMITTEE_REPORT_DETAILS };
   }
   if (label.startsWith("จัดทำเอกสารรายงานผล")) {
     return {

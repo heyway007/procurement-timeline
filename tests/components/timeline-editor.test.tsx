@@ -530,7 +530,7 @@ describe("TimelineDetail", () => {
       ["ตรวจสอบเอกสารเสนอราคา"],
       ["กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", "เลือกวันใดวันหนึ่ง"],
       ["คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา"],
-      ["จัดทำเอกสาร", "รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม"],
+      ["จัดทำเอกสาร", "รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม"],
       ["จัดทำเอกสาร", "รายงานผลพิจารณา • ประกาศผู้ชนะ"],
       ["ประกาศผู้ชนะการเสนอราคา", "บนเว็บไซต์กรมบัญชีกลาง (e-GP)"],
       ["ระยะเวลาอุทธรณ์", "ติดต่อให้ผู้รับจ้างนำส่งเอกสารเพื่อทำสัญญาและวางหลักประกันสัญญา"],
@@ -549,15 +549,22 @@ describe("TimelineDetail", () => {
     expect(within(rows[10]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
   });
 
-  it("uses the same document title and subtitle hierarchy for small-budget steps", () => {
-    render(<TimelineDetail projectId="project-1" initialProject={smallBudgetProjectFixture()} />);
+  it.each([false, true])("shows separate document steps 8 and 9 for small budgets (older label: %s)", (usesOlderLabel) => {
+    const project = smallBudgetProjectFixture();
+    if (usesOlderLabel) {
+      project.steps[7].label = "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม";
+    }
+    render(<TimelineDetail projectId={project.id} initialProject={project} />);
 
     const rows = screen.getAllByTestId("timeline-step");
     expect(within(rows[1]).getByText("ประกาศประกวดราคา")).toHaveClass("text-lg", "font-semibold");
     expect(within(rows[1]).getAllByText("บนเว็บไซต์กรมบัญชีกลาง (e-GP)")[0]).toHaveClass("text-sm", "text-slate-500");
     expect(within(rows[7]).getByText("จัดทำเอกสาร")).toHaveClass("text-lg", "font-semibold");
-    expect(within(rows[7]).getAllByText("รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม")[0]).toHaveClass("text-sm", "text-slate-500");
+    expect(within(rows[7]).getAllByText("รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม")[0]).toHaveClass("text-sm", "text-slate-500");
+    expect(within(rows[7]).getAllByText("3 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
+    expect(within(rows[8]).getByText("จัดทำเอกสาร")).toHaveClass("text-lg", "font-semibold");
     expect(within(rows[8]).getAllByText("รายงานผลพิจารณา • ประกาศผู้ชนะ")[0]).toHaveClass("text-sm", "text-slate-500");
+    expect(within(rows[8]).getAllByText("4 วันทำการถึงขั้นตอนถัดไป")[0]).toBeInTheDocument();
   });
 
   it("renders and immediately saves the bid submission time dropdown", async () => {

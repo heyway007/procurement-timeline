@@ -5,10 +5,9 @@ import { DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, NEGOTIATION_WINDOW_WORKING_DAYS } 
 
 export const APPROVED_TEMPLATE_KEY = "procurement-29m-v1";
 
-export const COMMITTEE_REPORT_DOCUMENTS = {
-  workingDaysToNext: 3,
-  label: "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม",
-} satisfies Omit<TemplateStep, "order">;
+export const EBIDDING_COMMITTEE_REPORT_DETAILS =
+  "รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม";
+const COMMITTEE_REPORT_DOCUMENTS_WORKING_DAYS = 3;
 
 export const APPROVED_TEMPLATE_STEPS = [
   {
@@ -67,7 +66,8 @@ export const APPROVED_TEMPLATE_STEPS = [
   },
   {
     order: 11,
-    ...COMMITTEE_REPORT_DOCUMENTS,
+    workingDaysToNext: COMMITTEE_REPORT_DOCUMENTS_WORKING_DAYS,
+    label: `จัดทำเอกสาร ${EBIDDING_COMMITTEE_REPORT_DETAILS}`,
   },
   {
     order: 12,
@@ -105,7 +105,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
   { order: 8, workingDaysToNext: 2, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันใดวันหนึ่ง" },
   { order: 9, workingDaysToNext: NEGOTIATION_WINDOW_WORKING_DAYS, label: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ ต่อรองราคา" },
-  { order: 10, ...COMMITTEE_REPORT_DOCUMENTS },
+  { order: 10, workingDaysToNext: COMMITTEE_REPORT_DOCUMENTS_WORKING_DAYS, label: "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม" },
   { order: 11, workingDaysToNext: 2, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },
   { order: 12, workingDaysToNext: 1, label: "ประกาศผู้ชนะการเสนอราคา บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },
   { order: 13, workingDaysToNext: 7, label: "ระยะเวลาอุทธรณ์ ติดต่อให้ผู้รับจ้างนำส่งเอกสารเพื่อทำสัญญาและวางหลักประกันสัญญา" },

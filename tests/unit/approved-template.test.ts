@@ -51,7 +51,7 @@ describe("approved procurement template", () => {
     expect(steps.some((step) => step.label === APPROVED_TEMPLATE_STEPS[2].label)).toBe(false);
     expect(steps[2].label).toBe(APPROVED_TEMPLATE_STEPS[5].label);
     expect(steps[6].label).toBe(APPROVED_TEMPLATE_STEPS[9].label);
-    expect(steps[7].label).toContain("รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม");
+    expect(steps[7].label).toBe("จัดทำเอกสาร รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม");
     expect(steps[8].label).toContain("ประกาศผู้ชนะ");
   });
 
@@ -70,7 +70,7 @@ describe("approved procurement template", () => {
     expect(steps).toHaveLength(14);
     expect(steps[5].workingDaysToNext).toBe(pickupDays);
     expect(steps.slice(9, 12).map((step) => step.workingDaysToNext)).toEqual([2, 3, 4]);
-    expect(steps[10].label).toContain("รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม");
+    expect(steps[10].label).toBe("จัดทำเอกสาร รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม");
     expect(steps[11].label).toContain("ประกาศผู้ชนะ");
   });
 
