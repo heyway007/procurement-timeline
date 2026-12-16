@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BUDGET_CATEGORIES, budgetCategoryFor, isProcurementMethod } from "./budget-category";
+import { BUDGET_CATEGORIES, validateBudgetCategory } from "./budget-category";
 import { PROJECT_STATUS_TYPES } from "./project-status";
 
 export const isoDateSchema = z
@@ -18,9 +18,13 @@ export const createProjectSchema = z.object({
 }).superRefine((value, context) => {
   if (value.budget === undefined) return;
   try {
-    if (!isProcurementMethod(value.budgetCategory) && budgetCategoryFor(value.budget) !== value.budgetCategory) context.addIssue({ code: "custom", path: ["budgetCategory"], message: "ประเภทวงเงินไม่ตรงกับวงเงินจริง" });
-  } catch {
-    context.addIssue({ code: "custom", path: ["budget"], message: "วงเงินจริงต้องไม่น้อยกว่า 1,000,000 บาท" });
+    validateBudgetCategory(value.budgetCategory, value.budget);
+  } catch (error) {
+    if (error instanceof Error && error.message === "BUDGET_CATEGORY_MISMATCH") {
+      context.addIssue({ code: "custom", path: ["budgetCategory"], message: "ประเภทวงเงินไม่ตรงกับวงเงินจริง" });
+    } else {
+      context.addIssue({ code: "custom", path: ["budget"], message: "วงเงินจริงต้องไม่น้อยกว่า 1,000,000 บาท" });
+    }
   }
 });
 

@@ -52,6 +52,7 @@ describe("ProjectForm", () => {
     expect(screen.getByLabelText("วิธี / วงเงิน")).toBeRequired();
     expect(screen.getByRole("option", { name: "เลือกวิธี / วงเงิน" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "e-Bidding / 500,001–5,000,000 บาท" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "e-bidding (ซื้อ) / 500,001–5,000,000 บาท" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "วิธีคัดเลือก (ทุกวงเงิน)" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "วิธีเฉพาะเจาะจง / ไม่เกิน 500,000 บาท" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "วิธีเฉพาะเจาะจง / 500,001 บาทขึ้นไป" })).toBeInTheDocument();

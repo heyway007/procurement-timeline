@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
 
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const isoDateTimeSchema = z.string().datetime();
@@ -34,15 +35,7 @@ export const googleDriveProjectSchema = z.object({
   ownerUserId: z.string().nullable().optional(),
   departmentName: z.string().optional(),
   budget: z.number(),
-  budgetCategory: z.enum([
-    "ONE_TO_FIVE_MILLION",
-    "FIVE_TO_TEN_MILLION",
-    "TEN_TO_TWENTY_MILLION",
-    "ABOVE_TWENTY_MILLION",
-    "SELECTIVE_METHOD",
-    "SPECIFIC_METHOD_UNDER_500K",
-    "SPECIFIC_METHOD_OVER_500K",
-  ]),
+  budgetCategory: z.enum(BUDGET_CATEGORIES),
   projectStatusType: z.enum(["SLA_COMPLIANT", "SLA_NON_COMPLIANT"]).optional(),
   startDate: isoDateSchema,
   note: z.string(),

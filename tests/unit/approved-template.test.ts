@@ -60,6 +60,16 @@ describe("approved procurement template", () => {
     expect(APPROVED_TEMPLATE_STEPS[8].workingDaysToNext).toBe(3);
   });
 
+  it.each(["SLA_COMPLIANT", "SLA_NON_COMPLIANT"] as const)("drops just Present from the small-budget purchase schedule for %s", (status) => {
+    const source = approvedTemplateStepsForProjectStatus(status, "ONE_TO_FIVE_MILLION");
+    const purchase = approvedTemplateStepsForProjectStatus(status, "EBIDDING_PURCHASE");
+
+    expect(purchase).toHaveLength(10);
+    expect(purchase).toEqual(
+      [...source.slice(0, 5), ...source.slice(6)].map((step, index) => ({ ...step, order: index + 1 })),
+    );
+  });
+
   it.each([
     ["FIVE_TO_TEN_MILLION", 10],
     ["TEN_TO_TWENTY_MILLION", 12],
@@ -109,6 +119,8 @@ describe("approved procurement template", () => {
   it.each([
     ["ONE_TO_FIVE_MILLION", "SLA_COMPLIANT", 32],
     ["ONE_TO_FIVE_MILLION", "SLA_NON_COMPLIANT", 31],
+    ["EBIDDING_PURCHASE", "SLA_COMPLIANT", 29],
+    ["EBIDDING_PURCHASE", "SLA_NON_COMPLIANT", 28],
     ["SPECIFIC_METHOD_OVER_500K", "SLA_COMPLIANT", 16],
     ["SPECIFIC_METHOD_UNDER_500K", "SLA_COMPLIANT", 8],
     ["SELECTIVE_METHOD", "SLA_COMPLIANT", 32],

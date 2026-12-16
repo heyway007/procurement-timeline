@@ -266,10 +266,25 @@ describe("ProjectService", () => {
     });
   });
 
-  it("rejects a budget category that does not match the actual amount", async () => {
+  it.each(["ONE_TO_FIVE_MILLION", "EBIDDING_PURCHASE"] as const)("rejects %s for a budget of more than 5 million baht", async (budgetCategory) => {
     const { service } = makeService();
-    await expect(service.create({ name: "โครงการทดสอบ", ownerName: "ผู้รับผิดชอบ", budget: 6_000_000, budgetCategory: "ONE_TO_FIVE_MILLION", startDate: "2026-07-06", note: "" })).rejects.toThrow();
+    await expect(service.create({ budget: 6_000_000, budgetCategory, startDate: "2026-07-06" })).rejects.toThrow();
   });
+
+  it("creates and reloads an e-bidding purchase project", async () => {
+    const { service } = makeService();
+    const { project } = await service.create({
+      budget: 5_000_000,
+      budgetCategory: "EBIDDING_PURCHASE",
+      startDate: "2026-07-06",
+    });
+
+    const reopened = await service.get(project.id);
+    expect(reopened.budgetCategory).toBe("EBIDDING_PURCHASE");
+    expect(reopened.steps).toHaveLength(10);
+    expect(reopened.timelineSummary).toMatchObject({ workingDays: 29, slaStatus: "SLA_COMPLIANT" });
+  });
+
   it("creates a project with 14 snapshotted milestones", async () => {
     const { service } = makeService();
 

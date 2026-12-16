@@ -5,6 +5,7 @@ export const BUDGET_CATEGORIES = [
   "FIVE_TO_TEN_MILLION",
   "TEN_TO_TWENTY_MILLION",
   "ABOVE_TWENTY_MILLION",
+  "EBIDDING_PURCHASE",
   "SELECTIVE_METHOD",
   "SPECIFIC_METHOD_UNDER_500K",
   "SPECIFIC_METHOD_OVER_500K",
@@ -17,6 +18,7 @@ export const BUDGET_CATEGORY_OPTIONS: ReadonlyArray<{ value: BudgetCategory; lab
   { value: "FIVE_TO_TEN_MILLION", label: "e-Bidding / 5,000,001–10,000,000 บาท" },
   { value: "TEN_TO_TWENTY_MILLION", label: "e-Bidding / 10,000,001–50,000,000 บาท" },
   { value: "ABOVE_TWENTY_MILLION", label: "e-Bidding / 50,000,001 บาทขึ้นไป" },
+  { value: "EBIDDING_PURCHASE", label: "e-bidding (ซื้อ) / 500,001–5,000,000 บาท" },
   { value: "SELECTIVE_METHOD", label: "วิธีคัดเลือก (ทุกวงเงิน)" },
   { value: "SPECIFIC_METHOD_UNDER_500K", label: "วิธีเฉพาะเจาะจง / ไม่เกิน 500,000 บาท" },
   { value: "SPECIFIC_METHOD_OVER_500K", label: "วิธีเฉพาะเจาะจง / 500,001 บาทขึ้นไป" },
@@ -43,7 +45,8 @@ export function budgetCategoryFor(amount: number): BudgetCategory {
 
 export function validateBudgetCategory(category: BudgetCategory, amount: number): void {
   if (isProcurementMethod(category)) return;
-  if (budgetCategoryFor(amount) !== category) throw new Error("BUDGET_CATEGORY_MISMATCH");
+  const applicableCategory = category === "EBIDDING_PURCHASE" ? "ONE_TO_FIVE_MILLION" : category;
+  if (budgetCategoryFor(amount) !== applicableCategory) throw new Error("BUDGET_CATEGORY_MISMATCH");
 }
 
 export function budgetCategoryLabel(category: BudgetCategory): string {

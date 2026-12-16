@@ -3,6 +3,7 @@ import type { ProjectStatusType } from "@/lib/projects/project-status";
 import type { TemplateStep } from "./types";
 import {
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
+  isPresentMilestone,
   NEGOTIATION_WINDOW_WORKING_DAYS,
   PRESENT_WINDOW_WORKING_DAYS,
   SELECTIVE_PRESENT_WINDOW_WORKING_DAYS,
@@ -177,6 +178,11 @@ export function approvedTemplateStepsForBudgetCategory(
   }
   if (budgetCategory === "ONE_TO_FIVE_MILLION") {
     return smallBudgetTemplateSteps();
+  }
+  if (budgetCategory === "EBIDDING_PURCHASE") {
+    return smallBudgetTemplateSteps()
+      .filter((step) => !isPresentMilestone(step.label))
+      .map((step, index) => ({ ...step, order: index + 1 }));
   }
   if (budgetCategory === "FIVE_TO_TEN_MILLION") {
     return documentPickupDurationTemplate(10);

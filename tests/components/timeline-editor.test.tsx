@@ -674,6 +674,29 @@ describe("TimelineDetail", () => {
     expect(within(rows[7]).getByText("วันพฤหัสบดี 23 ก.ค. 2569 - วันศุกร์ 24 ก.ค. 2569")).toBeInTheDocument();
   });
 
+  it("shows the ten purchase milestones with the shifted negotiation range and both document steps", () => {
+    const budgetCategory = "EBIDDING_PURCHASE";
+    const startDate = "2026-07-06";
+    const timeline = buildTimeline(approvedTemplateStepsForBudgetCategory(budgetCategory), startDate, new Set());
+    const project: ProjectRecord = {
+      ...smallBudgetProjectFixture(),
+      budgetCategory,
+      startDate,
+      processEndDate: timeline.processEndDate,
+      steps: timeline.milestones,
+    };
+
+    render(<TimelineDetail projectId={project.id} initialProject={project} />);
+
+    const rows = screen.getAllByTestId("timeline-step");
+    expect(rows).toHaveLength(10);
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("29 วันทำการ");
+    expect(within(rows[5]).getByText("วันพุธ 22 ก.ค. 2569 - วันพฤหัสบดี 23 ก.ค. 2569")).toBeInTheDocument();
+    expect(rows[6]).toHaveTextContent("รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม");
+    expect(rows[7]).toHaveTextContent("รายงานผลพิจารณา • ประกาศผู้ชนะ");
+    expect(screen.queryByText("กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)")).not.toBeInTheDocument();
+  });
+
   it("shows 16 working days through the specific method winner announcement and shows signing as step 8", () => {
     const budgetCategory = "SPECIFIC_METHOD_OVER_500K";
     const startDate = "2026-07-10";
