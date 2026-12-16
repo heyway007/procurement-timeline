@@ -2,7 +2,7 @@
 
 ## Current production deployment workflow (2026-11-26)
 
-The user confirmed that production deploys automatically after a commit and push to GitHub `origin/master` (`heyway007/procurement-timeline`). Cloudflare's `Workers Builds: timeline` commit check reports the deployment result. Use this Git workflow for normal releases; the direct Wrangler commands below are historical instructions. Preserve the existing Cloudflare runtime secrets and the Supabase database connection.
+Production releases deploy exclusively to the Cloudflare Worker after a push to GitHub `origin/master` (`heyway007/procurement-timeline`). Check `Workers Builds: timeline` on the pushed commit to verify the deployment. The Wrangler commands below document the historical manual deployment workflow. Preserve the existing Cloudflare runtime secrets and the Supabase database connection.
 
 The additive `20261126000000_add_official_calendar_authority` migration was applied to the live Supabase database on 2026-11-26. Prisma reports the schema up to date; database project IDs matched all 18 projects returned by production before migration.
 
@@ -22,7 +22,7 @@ For mock mode, `AUTH_MOCK_USERS_JSON` is a JSON array of entries containing `ext
 
 ## Provisional external contract
 
-For a fresh mock setup, run `npx tsx scripts/create-mock-auth-config.ts`. It creates two random-password accounts and writes credentials plus Worker configuration under the git-ignored `.codex-logs/auth-demo/` directory. Keep both files private. Existing files cause the command to stop instead of silently replacing credentials. Build with `npm run build`, apply the additive migration with `npx prisma migrate deploy`, then deploy to the direct Worker with `npx wrangler deploy --config dist/server/wrangler.json --name timeline --keep-vars --secrets-file .codex-logs/auth-demo/worker-secrets.json`. The target is `https://timeline.workplatform.workers.dev`, not the separate Sites deployment.
+For a fresh mock setup, run `npx tsx scripts/create-mock-auth-config.ts`. It creates two random-password accounts and writes credentials plus Worker configuration under the git-ignored `.codex-logs/auth-demo/` directory. Keep both files private. Existing files cause the command to stop instead of silently replacing credentials. Build with `npm run build`, apply the additive migration with `npx prisma migrate deploy`, then deploy to the direct Worker with `npx wrangler deploy --config dist/server/wrangler.json --name timeline --keep-vars --secrets-file .codex-logs/auth-demo/worker-secrets.json`. The target is `https://timeline.workplatform.workers.dev`.
 
 When switching to the real provider, revoke mock sessions and deactivate mock users. Provider namespaces intentionally produce separate identities; map any mock-owned projects to verified real users explicitly if they need to be retained.
 

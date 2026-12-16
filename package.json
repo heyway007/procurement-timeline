@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "vinext build && node scripts/clean-sites-dist.mjs",
+    "build": "vinext build",
     "build:next": "next build",
     "start": "vinext start",
     "lint": "eslint .",
