@@ -14,6 +14,7 @@ import {
 } from "@/lib/schedule/approved-template";
 import { addWorkingDays } from "@/lib/schedule/date";
 import { buildTimeline } from "@/lib/schedule/engine";
+import { isOfferPeriodMilestone } from "@/lib/schedule/milestone-kind";
 import type {
   ListProjectsFilter,
   NewProjectRecord,
@@ -161,18 +162,23 @@ describe("ProjectService", () => {
     expect(repaired.scheduleStatus).toBe("NORMAL");
   });
 
-  it.each(BUDGET_CATEGORIES)("allows all non-SLA stages to share one date for %s and keeps them on reload", async (budgetCategory) => {
+  it.each(BUDGET_CATEGORIES)("allows same-day non-SLA stages around the required offer period for %s", async (budgetCategory) => {
     const { service } = makeService();
     const { project } = await service.create({ budgetCategory, projectStatusType: "SLA_NON_COMPLIANT", startDate: "2026-07-06" });
+    const periodIndex = project.steps.findIndex((step) => isOfferPeriodMilestone(step.label));
+    const bidDate = addWorkingDays(project.startDate, 3, new Set());
     let changed = project;
     for (const step of project.steps.slice(1)) {
       changed = await service.adjustStep(project.id, {
-        order: step.order, newDate: project.startDate, version: changed.version,
+        order: step.order, newDate: step.order <= project.steps[periodIndex].order ? project.startDate : bidDate, version: changed.version,
         confirmShortening: false, confirmOverwrite: false,
       });
     }
-    expect(changed.steps.every((step) => step.scheduledDate === project.startDate)).toBe(true);
-    expect(changed.steps.slice(0, -1).every((step) => step.workingDaysToNext === 0)).toBe(true);
+    expect(changed.steps.slice(0, periodIndex + 1).every((step) => step.scheduledDate === project.startDate)).toBe(true);
+    expect(changed.steps.slice(periodIndex + 1).every((step) => step.scheduledDate === bidDate)).toBe(true);
+    expect(changed.steps.slice(0, -1).map((step) => step.workingDaysToNext)).toEqual(
+      changed.steps.slice(0, -1).map((_, index) => index === periodIndex ? 3 : 0),
+    );
     expect(await service.get(project.id)).toEqual(changed);
     const reset = await service.resetSchedule(project.id, changed.version);
     expect(reset.steps).toEqual(project.steps);
@@ -325,12 +331,12 @@ describe("ProjectService", () => {
   });
 
   it.each([
-    ["FIVE_TO_TEN_MILLION", "SLA_COMPLIANT", 10, "2026-10-07", "2026-10-22"],
-    ["FIVE_TO_TEN_MILLION", "SLA_NON_COMPLIANT", 10, "2026-10-05", "2026-10-20"],
-    ["TEN_TO_TWENTY_MILLION", "SLA_COMPLIANT", 12, "2026-10-07", "2026-10-26"],
-    ["TEN_TO_TWENTY_MILLION", "SLA_NON_COMPLIANT", 12, "2026-10-05", "2026-10-22"],
-    ["ABOVE_TWENTY_MILLION", "SLA_COMPLIANT", 20, "2026-10-07", "2026-11-05"],
-    ["ABOVE_TWENTY_MILLION", "SLA_NON_COMPLIANT", 20, "2026-10-05", "2026-11-03"],
+    ["FIVE_TO_TEN_MILLION", "SLA_COMPLIANT", 5, "2026-10-07", "2026-10-15"],
+    ["FIVE_TO_TEN_MILLION", "SLA_NON_COMPLIANT", 5, "2026-10-05", "2026-10-12"],
+    ["TEN_TO_TWENTY_MILLION", "SLA_COMPLIANT", 5, "2026-10-07", "2026-10-15"],
+    ["TEN_TO_TWENTY_MILLION", "SLA_NON_COMPLIANT", 5, "2026-10-05", "2026-10-12"],
+    ["ABOVE_TWENTY_MILLION", "SLA_COMPLIANT", 5, "2026-10-07", "2026-10-15"],
+    ["ABOVE_TWENTY_MILLION", "SLA_NON_COMPLIANT", 5, "2026-10-05", "2026-10-12"],
   ] as const)("schedules %s with %s after %i working days for document pickup", async (budgetCategory, status, pickupDays, pickupDate, bidDate) => {
     const { service } = makeService(new Set(["2026-10-13"]));
 
@@ -348,6 +354,127 @@ describe("ProjectService", () => {
       scheduledDate: pickupDate,
     });
     expect(result.project.steps.find((step) => step.order === 7)?.scheduledDate).toBe(bidDate);
+  });
+
+  it.each(BUDGET_CATEGORIES.flatMap((budgetCategory) =>
+    (["SLA_COMPLIANT", "SLA_NON_COMPLIANT"] as const).map((projectStatusType) => ({ budgetCategory, projectStatusType })),
+  ))("saves three to five offer-period working days for $budgetCategory ($projectStatusType)", async ({ budgetCategory, projectStatusType }) => {
+    const holidays = new Set(["2026-12-31", "2027-01-01", "2027-01-11"]);
+    const { service } = makeService(holidays);
+    const { project } = await service.create({ budgetCategory, projectStatusType, startDate: "2026-12-14" });
+    const periodIndex = project.steps.findIndex((step) => isOfferPeriodMilestone(step.label));
+    const period = project.steps[periodIndex];
+    const next = project.steps[periodIndex + 1];
+    expect(period.workingDaysToNext).toBe(5);
+    expect(next.scheduledDate).toBe(addWorkingDays(period.scheduledDate, 5, holidays));
+
+    const newDate = "2027-01-08";
+    let changed = project;
+    for (const [days, newEndDate, nextDate] of [
+      [3, "2027-01-13", "2027-01-14"],
+      [4, "2027-01-14", "2027-01-15"],
+      [5, "2027-01-15", "2027-01-18"],
+    ] as const) {
+      changed = await service.adjustStep(project.id, {
+        order: period.order, newDate, newEndDate, version: changed.version,
+        confirmShortening: false, confirmOverwrite: false,
+      });
+      expect(changed.steps[periodIndex]).toMatchObject({ scheduledDate: newDate, workingDaysToNext: days });
+      expect(changed.steps[periodIndex + 1].scheduledDate).toBe(nextDate);
+      expect(changed.timelineSummary?.stepWorkingDays[periodIndex]).toBe(days);
+      expect(changed.timelineSummary?.slaStatus).toBe(projectStatusType);
+      expect(await service.get(project.id)).toEqual(changed);
+    }
+
+    for (const days of [2, 6]) {
+      await expect(service.adjustStep(project.id, {
+        order: period.order, newDate, newEndDate: addWorkingDays(newDate, days - 1, holidays), version: changed.version,
+        confirmShortening: true, confirmOverwrite: true,
+      })).rejects.toThrow("OFFER_PERIOD_OUT_OF_RANGE");
+      await expect(service.adjustStep(project.id, {
+        order: next.order, newDate: addWorkingDays(newDate, days, holidays), version: changed.version,
+        confirmShortening: true, confirmOverwrite: true,
+      })).rejects.toThrow("OFFER_PERIOD_OUT_OF_RANGE");
+    }
+    expect(await service.get(project.id)).toEqual(changed);
+    const reset = await service.resetSchedule(project.id, changed.version);
+    expect(reset.steps).toEqual(project.steps);
+  });
+
+  it("rejects a holiday or weekend as the offer-period end date", async () => {
+    const { service } = makeService(new Set(["2026-07-15"]));
+    const { project } = await service.create({ budgetCategory: "ONE_TO_FIVE_MILLION", startDate: "2026-07-06" });
+    for (const newEndDate of ["2026-07-15", "2026-07-18"]) {
+      await expect(service.adjustStep(project.id, {
+        order: 3, newDate: "2026-07-13", newEndDate, version: project.version,
+        confirmShortening: true, confirmOverwrite: true,
+      })).rejects.toThrow("DATE_MUST_BE_WORKING_DAY");
+    }
+    expect((await service.get(project.id)).version).toBe(project.version);
+    await expect(service.adjustStep(project.id, {
+      order: 2, newDate: "2026-07-10", newEndDate: "2026-07-14", version: project.version,
+      confirmShortening: true, confirmOverwrite: true,
+    })).rejects.toThrow("DATE_RANGE_NOT_SUPPORTED");
+  });
+
+  it("retains a saved non-SLA bid date and rejects a conflicting explicit range", async () => {
+    const { service } = makeService();
+    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", projectStatusType: "SLA_NON_COMPLIANT", startDate: "2026-07-06" });
+    const bid = await service.adjustStep(project.id, {
+      order: 6, newDate: "2026-07-17", version: project.version,
+      confirmShortening: false, confirmOverwrite: false,
+    });
+    expect(bid.steps[4].workingDaysToNext).toBe(4);
+    await expect(service.adjustStep(project.id, {
+      order: 5, newDate: "2026-07-13", newEndDate: "2026-07-15", version: bid.version,
+      confirmShortening: false, confirmOverwrite: true,
+    })).rejects.toThrow("MANUAL_DATE_CONFLICT");
+    expect(await service.get(project.id)).toEqual(bid);
+    const changed = await service.adjustStep(project.id, {
+      order: 5, newDate: "2026-07-14", newEndDate: "2026-07-16", version: bid.version,
+      confirmShortening: false, confirmOverwrite: false,
+    });
+    expect(changed.steps[4]).toMatchObject({ scheduledDate: "2026-07-14", workingDaysToNext: 3 });
+    expect(changed.steps[5]).toEqual(bid.steps[5]);
+  });
+
+  it("rejects an upstream non-SLA edit that would shrink an offer period below three days", async () => {
+    const { service } = makeService();
+    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", projectStatusType: "SLA_NON_COMPLIANT", startDate: "2026-07-06" });
+    const bid = await service.adjustStep(project.id, {
+      order: 6, newDate: "2026-07-16", version: project.version,
+      confirmShortening: false, confirmOverwrite: false,
+    });
+    expect(bid.steps[4].workingDaysToNext).toBe(3);
+    await expect(service.adjustStep(project.id, {
+      order: 4, newDate: "2026-07-13", version: bid.version,
+      confirmShortening: true, confirmOverwrite: true,
+    })).rejects.toThrow("OFFER_PERIOD_OUT_OF_RANGE");
+    expect(await service.get(project.id)).toEqual(bid);
+  });
+
+  it("opens a previously saved longer offer period and applies the new limit on edit", async () => {
+    const { service, repository } = makeService();
+    const budgetCategory = "ABOVE_TWENTY_MILLION";
+    const { project } = await service.create({ budgetCategory, startDate: "2026-07-06" });
+    const template = approvedTemplateStepsForBudgetCategory(budgetCategory).map((step) =>
+      isOfferPeriodMilestone(step.label) ? { ...step, workingDaysToNext: 20 } : step,
+    );
+    const oldTimeline = buildTimeline(template, project.startDate, new Set());
+    repository.items.set(project.id, { ...project, steps: oldTimeline.milestones, processEndDate: oldTimeline.processEndDate });
+    const opened = await service.get(project.id);
+    expect(opened.steps[5].workingDaysToNext).toBe(20);
+    expect(opened.version).toBe(project.version);
+
+    const newDate = opened.steps[5].scheduledDate;
+    const newEndDate = addWorkingDays(newDate, 3, new Set());
+    const changed = await service.adjustStep(project.id, {
+      order: 6, newDate, newEndDate, version: opened.version,
+      confirmShortening: false, confirmOverwrite: false,
+    });
+    expect(changed.steps[5].workingDaysToNext).toBe(4);
+    expect(changed.steps[6].scheduledDate).toBe(addWorkingDays(newDate, 4, new Set()));
+    expect(await service.get(project.id)).toEqual(changed);
   });
 
   it("creates a selective procurement method timeline independent of budget range", async () => {
@@ -397,6 +524,7 @@ describe("ProjectService", () => {
     ["FIVE_TO_TEN_MILLION", 7],
     ["TEN_TO_TWENTY_MILLION", 7],
     ["ABOVE_TWENTY_MILLION", 7],
+    ["EBIDDING_PURCHASE", 4],
     ["SELECTIVE_METHOD", 6],
     ["SPECIFIC_METHOD_UNDER_500K", 4],
     ["SPECIFIC_METHOD_OVER_500K", 5],
@@ -405,17 +533,18 @@ describe("ProjectService", () => {
     const { service } = makeService(holidays);
     const { project } = await service.create({ budgetCategory, startDate: "2026-07-06" });
     const previous = project.steps[order - 2];
-    const newDate = addWorkingDays(previous.scheduledDate, 2, holidays);
+    const newDate = addWorkingDays(previous.scheduledDate, 3, holidays);
 
     const updated = await service.adjustStep(project.id, {
-      order, newDate, version: project.version, confirmShortening: true, confirmOverwrite: false,
+      order, newDate, version: project.version, confirmShortening: false, confirmOverwrite: false,
     });
 
     expect(updated.steps[order - 1].scheduledDate).toBe(newDate);
+    expect(updated.steps[order - 2].workingDaysToNext).toBe(3);
     expect(updated.timelineSummary).toEqual({
-      stepWorkingDays: project.steps.map((step) => step.order === previous.order ? 2 : step.workingDaysToNext),
-      workingDays: defaultTimelineWorkingDays(budgetCategory) - previous.workingDaysToNext + 2,
-      slaStatus: "SLA_NON_COMPLIANT",
+      stepWorkingDays: project.steps.map((step) => step.order === previous.order ? 3 : step.workingDaysToNext),
+      workingDays: defaultTimelineWorkingDays(budgetCategory) - previous.workingDaysToNext + 3,
+      slaStatus: "SLA_COMPLIANT",
     });
     expect((await service.get(project.id)).timelineSummary).toEqual(updated.timelineSummary);
   });
@@ -429,12 +558,12 @@ describe("ProjectService", () => {
     expect(chosenPresent.timelineSummary).toMatchObject({ workingDays: 31, slaStatus: "SLA_COMPLIANT" });
 
     const updated = await service.adjustStep(project.id, {
-      order: 6, newDate: "2026-07-15", version: chosenPresent.version, confirmShortening: true, confirmOverwrite: true,
+      order: 6, newDate: "2026-07-16", version: chosenPresent.version, confirmShortening: false, confirmOverwrite: true,
     });
 
     expect(updated.steps[7]).toMatchObject({ workingDaysToNext: 2, isDateManuallyAdjusted: false });
     expect(updated.timelineSummary?.stepWorkingDays[7]).toBe(2);
-    expect(updated.timelineSummary).toMatchObject({ workingDays: 29, slaStatus: "SLA_NON_COMPLIANT" });
+    expect(updated.timelineSummary).toMatchObject({ workingDays: 30, slaStatus: "SLA_COMPLIANT" });
     expect(await service.get(project.id)).toEqual(updated);
   });
 
@@ -571,8 +700,8 @@ describe("ProjectService", () => {
     expect(reset.processEndDate).toBe(project.processEndDate);
   });
 
-  it("schedules specific procurement over 500,000 baht through the winner on day 16 and skips holidays before signing", async () => {
-    const { service } = makeService(new Set(["2026-07-27"]));
+  it("schedules specific procurement over 500,000 baht through the winner on day 18 and skips holidays before signing", async () => {
+    const { service } = makeService(new Set(["2026-07-29"]));
     const { project } = await service.create({
       budgetCategory: "SPECIFIC_METHOD_OVER_500K",
       startDate: "2026-07-03",
@@ -584,31 +713,31 @@ describe("ProjectService", () => {
       [1, 4, "2026-07-03"],
       [2, 2, "2026-07-09"],
       [3, 1, "2026-07-13"],
-      [4, 3, "2026-07-14"],
-      [5, 1, "2026-07-17"],
-      [6, 4, "2026-07-20"],
-      [7, 1, "2026-07-24"],
+      [4, 5, "2026-07-14"],
+      [5, 1, "2026-07-21"],
+      [6, 4, "2026-07-22"],
+      [7, 1, "2026-07-28"],
     ]);
     expect(project.steps[2].label).toBe("จัดทำและส่งหนังสือเชิญยื่นเสนอราคาผ่านเว็บไซต์กรมบัญชีกลาง (e-GP)");
     expect(project.steps[6].label).toContain("ประกาศผู้ชนะการเสนอราคา");
-    expect(project.processEndDate).toBe("2026-07-28");
+    expect(project.processEndDate).toBe("2026-07-30");
 
     const rescheduled = await service.adjustStep(project.id, {
       order: 7,
-      newDate: "2026-07-28",
+      newDate: "2026-07-30",
       version: project.version,
       confirmShortening: false,
       confirmOverwrite: false,
     });
-    expect(rescheduled.processEndDate).toBe("2026-07-29");
-    await expect(service.adjustEnd(rescheduled.id, "2026-07-30", rescheduled.version, false))
+    expect(rescheduled.processEndDate).toBe("2026-07-31");
+    await expect(service.adjustEnd(rescheduled.id, "2026-08-03", rescheduled.version, false))
       .rejects.toThrow("SIGNING_DATE_MUST_FOLLOW_WINNER_ANNOUNCEMENT");
-    await expect(service.adjustEnd(rescheduled.id, "2026-07-29", rescheduled.version, false))
+    await expect(service.adjustEnd(rescheduled.id, "2026-07-31", rescheduled.version, false))
       .resolves.toMatchObject({ isProcessEndManuallyAdjusted: false, version: rescheduled.version });
   });
 
-  it("schedules specific procurement up to 500,000 baht through the winner on day 8 and skips holidays before signing", async () => {
-    const { service } = makeService(new Set(["2026-07-20"]));
+  it("schedules specific procurement up to 500,000 baht through the winner on day 10 and skips holidays before signing", async () => {
+    const { service } = makeService(new Set(["2026-07-22"]));
     const { project } = await service.create({
       budgetCategory: "SPECIFIC_METHOD_UNDER_500K",
       startDate: "2026-07-08",
@@ -620,32 +749,32 @@ describe("ProjectService", () => {
     )).toEqual([
       [1, 1, "2026-07-08"],
       [2, 1, "2026-07-09"],
-      [3, 3, "2026-07-10"],
-      [4, 1, "2026-07-15"],
-      [5, 1, "2026-07-16"],
-      [6, 1, "2026-07-17"],
+      [3, 5, "2026-07-10"],
+      [4, 1, "2026-07-17"],
+      [5, 1, "2026-07-20"],
+      [6, 1, "2026-07-21"],
     ]);
     expect(project.steps[1].label).toBe("ส่งอีเมลเชิญยื่นเสนอราคา");
     expect(project.steps[5].label).toContain("เว็บไซต์กรมบัญชีกลาง (e-GP)");
-    expect(project.processEndDate).toBe("2026-07-21");
+    expect(project.processEndDate).toBe("2026-07-23");
 
     const rescheduled = await service.adjustStep(project.id, {
       order: 6,
-      newDate: "2026-07-21",
+      newDate: "2026-07-23",
       version: project.version,
       confirmShortening: false,
       confirmOverwrite: false,
     });
-    expect(rescheduled.processEndDate).toBe("2026-07-22");
-    await expect(service.adjustEnd(rescheduled.id, "2026-07-23", rescheduled.version, false))
+    expect(rescheduled.processEndDate).toBe("2026-07-24");
+    await expect(service.adjustEnd(rescheduled.id, "2026-07-27", rescheduled.version, false))
       .rejects.toThrow("SIGNING_DATE_MUST_FOLLOW_WINNER_ANNOUNCEMENT");
   });
 
   it.each([
-    ["SPECIFIC_METHOD_OVER_500K", 500_001, 7, "2026-07-27", false],
-    ["SPECIFIC_METHOD_OVER_500K", 500_001, 7, "2026-07-27", true],
-    ["SPECIFIC_METHOD_UNDER_500K", 500_000, 6, "2026-07-15", false],
-    ["SPECIFIC_METHOD_UNDER_500K", 500_000, 6, "2026-07-15", true],
+    ["SPECIFIC_METHOD_OVER_500K", 500_001, 7, "2026-07-29", false],
+    ["SPECIFIC_METHOD_OVER_500K", 500_001, 7, "2026-07-29", true],
+    ["SPECIFIC_METHOD_UNDER_500K", 500_000, 6, "2026-07-17", false],
+    ["SPECIFIC_METHOD_UNDER_500K", 500_000, 6, "2026-07-17", true],
   ] as const)("opens an old %s timeline (%i baht, %i steps, signing %s, manual dates: %s)", async (budgetCategory, budget, stepCount, signingDate, manual) => {
     const { service, repository } = makeService();
     const legacySteps = SELECTIVE_METHOD_TEMPLATE_STEPS.map((step) => {
@@ -713,15 +842,15 @@ describe("ProjectService", () => {
     expect(result.project.steps[1].scheduledDate).toBe("2026-07-10");
     expect(result.project.steps[4].scheduledDate).toBe("2026-07-21");
     expect(result.project.steps[10]).toMatchObject({
-      scheduledDate: "2026-08-18",
+      scheduledDate: "2026-08-07",
       workingDaysToNext: 3,
     });
-    expect(result.project.steps[12].scheduledDate).toBe("2026-08-26");
-    expect(result.project.processEndDate).toBe("2026-09-07");
+    expect(result.project.steps[12].scheduledDate).toBe("2026-08-17");
+    expect(result.project.processEndDate).toBe("2026-08-27");
 
     const reset = await service.resetSchedule(result.project.id, result.project.version);
     expect(reset.steps).toEqual(result.project.steps);
-    expect(reset.processEndDate).toBe("2026-09-07");
+    expect(reset.processEndDate).toBe("2026-08-27");
   });
 
   it("creates the reduced timeline and schedules the announcement after four working days", async () => {
@@ -972,13 +1101,13 @@ describe("ProjectService", () => {
       budget: 500_000,
       budgetCategory: "SPECIFIC_METHOD_UNDER_500K",
       startDate: "2026-07-03",
-      processEndDate: "2026-07-16",
+      processEndDate: "2026-07-20",
       isProcessEndManuallyAdjusted: false,
       scheduleStatus: "NORMAL",
       version: saved.version + 1,
     });
     expect(changed.steps).toHaveLength(6);
-    expect(changed.steps[5].scheduledDate).toBe("2026-07-15");
+    expect(changed.steps[5].scheduledDate).toBe("2026-07-17");
     expect(changed.steps.every((step) => !step.isDateManuallyAdjusted)).toBe(true);
     expect(await service.get(saved.id)).toEqual(changed);
     await expect(service.updateDetails(saved.id, { ...changeMethod, confirmReset: true }))

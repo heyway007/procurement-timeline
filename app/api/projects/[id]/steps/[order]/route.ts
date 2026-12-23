@@ -14,6 +14,7 @@ export async function PATCH(
     const { id, order } = await context.params;
     const body = (await request.json()) as {
       newDate: string;
+      newEndDate?: string;
       version: number;
       confirmShortening?: boolean;
       confirmOverwrite?: boolean;
@@ -22,6 +23,7 @@ export async function PATCH(
     const project = await service.adjustStep(id, {
       order: Number(order),
       newDate: body.newDate,
+      newEndDate: body.newEndDate,
       version: body.version,
       confirmShortening: body.confirmShortening ?? false,
       confirmOverwrite: body.confirmOverwrite ?? false,

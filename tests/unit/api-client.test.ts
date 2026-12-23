@@ -41,6 +41,27 @@ describe("api client", () => {
     );
   });
 
+  it("patches both dates of the offer period in one request", async () => {
+    const project = { id: "project-1", version: 2 };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ project }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(adjustProjectStep(project.id, 3, "2026-12-29", 1, false, false, "2027-01-05")).resolves.toEqual(project);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/steps/3",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({
+          newDate: "2026-12-29",
+          newEndDate: "2027-01-05",
+          version: 1,
+          confirmShortening: false,
+          confirmOverwrite: false,
+        }),
+      }),
+    );
+  });
+
   it("patches project details with the confirmed reset and returns the updated project", async () => {
     const project = { id: "project-1", budgetCategory: "SPECIFIC_METHOD_UNDER_500K", version: 3 };
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ project }));

@@ -2,6 +2,7 @@ import type { BudgetCategory } from "@/lib/projects/budget-category";
 import type { ProjectStatusType } from "@/lib/projects/project-status";
 import type { TemplateStep } from "./types";
 import {
+  DEFAULT_OFFER_PERIOD_WORKING_DAYS,
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
   isPresentMilestone,
   NEGOTIATION_WINDOW_WORKING_DAYS,
@@ -44,7 +45,7 @@ export const APPROVED_TEMPLATE_STEPS = [
   },
   {
     order: 6,
-    workingDaysToNext: 5,
+    workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS,
     label:
       "กำหนดขอรับ/ซื้อเอกสาร (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)",
   },
@@ -106,7 +107,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 2, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
   { order: 3, workingDaysToNext: 1, label: "จัดทำเอกสาร หนังสือเชิญยื่นเสนอราคาจำนวนอย่างน้อย 3 ราย" },
   { order: 4, workingDaysToNext: 1, label: "จัดส่งหนังสือเชิญยื่นเสนอราคา ทาง E-Mail" },
-  { order: 5, workingDaysToNext: 5, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  { order: 5, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
   { order: 6, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
   { order: 8, workingDaysToNext: SELECTIVE_PRESENT_WINDOW_WORKING_DAYS, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันใดวันหนึ่ง" },
@@ -120,7 +121,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
 const SPECIFIC_UNDER_500K_TEMPLATE_STEPS = [
   { order: 1, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานขอซื้อขอจ้าง แต่งตั้งคณะกรรมการ" },
   { order: 2, workingDaysToNext: 1, label: "ส่งอีเมลเชิญยื่นเสนอราคา" },
-  { order: 3, workingDaysToNext: 3, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  { order: 3, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
   { order: 4, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 5, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },
   { order: 6, workingDaysToNext: 1, label: "ประกาศผู้ชนะการเสนอราคา บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },
@@ -130,7 +131,7 @@ const SPECIFIC_OVER_500K_TEMPLATE_STEPS = [
   { order: 1, workingDaysToNext: 4, label: "จัดทำเอกสาร รายงานขอซื้อขอจ้าง แต่งตั้งคณะกรรมการ" },
   { order: 2, workingDaysToNext: 2, label: "จัดทำเอกสาร รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
   { order: 3, workingDaysToNext: 1, label: "จัดทำและส่งหนังสือเชิญยื่นเสนอราคาผ่านเว็บไซต์กรมบัญชีกลาง (e-GP)" },
-  { order: 4, workingDaysToNext: 3, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  { order: 4, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
   { order: 5, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 6, workingDaysToNext: 4, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },
   { order: 7, workingDaysToNext: 1, label: "ประกาศผู้ชนะการเสนอราคา บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },
@@ -184,13 +185,7 @@ export function approvedTemplateStepsForBudgetCategory(
       .filter((step) => !isPresentMilestone(step.label))
       .map((step, index) => ({ ...step, order: index + 1 }));
   }
-  if (budgetCategory === "FIVE_TO_TEN_MILLION") {
-    return documentPickupDurationTemplate(10);
-  }
-  if (budgetCategory === "TEN_TO_TWENTY_MILLION") {
-    return documentPickupDurationTemplate(12);
-  }
-  return documentPickupDurationTemplate(20);
+  return APPROVED_TEMPLATE_STEPS;
 }
 
 export function approvedTemplateStepsForProjectStatus(
@@ -216,12 +211,6 @@ export function defaultTimelineWorkingDays(
     budgetCategory,
     steps: approvedTemplateStepsForProjectStatus(projectStatusType, budgetCategory),
   });
-}
-
-function documentPickupDurationTemplate(workingDaysToNext: number): TemplateStep[] {
-  return APPROVED_TEMPLATE_STEPS.map((step) =>
-    step.order === 6 ? { ...step, workingDaysToNext } : step,
-  );
 }
 
 function smallBudgetTemplateSteps(): TemplateStep[] {

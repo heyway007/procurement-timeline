@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
+import { isOfferPeriodMilestone } from "@/lib/schedule/milestone-kind";
 import {
   APPROVED_TEMPLATE_STEPS,
   approvedTemplateStepsForBudgetCategory,
@@ -71,17 +73,26 @@ describe("approved procurement template", () => {
   });
 
   it.each([
-    ["FIVE_TO_TEN_MILLION", 10],
-    ["TEN_TO_TWENTY_MILLION", 12],
-    ["ABOVE_TWENTY_MILLION", 20],
-  ] as const)("uses the 14-step timeline for %s with %i pickup days", (category, pickupDays) => {
+    "FIVE_TO_TEN_MILLION",
+    "TEN_TO_TWENTY_MILLION",
+    "ABOVE_TWENTY_MILLION",
+  ] as const)("uses the 14-step timeline for %s with five pickup days", (category) => {
     const steps = approvedTemplateStepsForBudgetCategory(category);
 
     expect(steps).toHaveLength(14);
-    expect(steps[5].workingDaysToNext).toBe(pickupDays);
+    expect(steps[5].workingDaysToNext).toBe(5);
     expect(steps.slice(9, 12).map((step) => step.workingDaysToNext)).toEqual([2, 3, 4]);
     expect(steps[10].label).toBe("จัดทำเอกสาร รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม");
     expect(steps[11].label).toContain("ประกาศผู้ชนะ");
+  });
+
+  it.each(BUDGET_CATEGORIES)("defaults the offer period to five working days for %s in both SLA statuses", (category) => {
+    for (const status of ["SLA_COMPLIANT", "SLA_NON_COMPLIANT"] as const) {
+      const steps = approvedTemplateStepsForProjectStatus(status, category);
+      expect(steps.filter((step) => isOfferPeriodMilestone(step.label))).toEqual([
+        expect.objectContaining({ workingDaysToNext: 5 }),
+      ]);
+    }
   });
 
   it("uses the selective procurement method durations from the approved schedule", () => {
@@ -95,9 +106,9 @@ describe("approved procurement template", () => {
 
   it.each([
     ["ONE_TO_FIVE_MILLION", [4, 1, 5, 1, 1, 3, 2, 3, 3, 1, 7]],
-    ["FIVE_TO_TEN_MILLION", [3, 1, 3, 3, 1, 10, 1, 1, 3, 2, 3, 3, 1, 7]],
-    ["TEN_TO_TWENTY_MILLION", [3, 1, 3, 3, 1, 12, 1, 1, 3, 2, 3, 3, 1, 7]],
-    ["ABOVE_TWENTY_MILLION", [3, 1, 3, 3, 1, 20, 1, 1, 3, 2, 3, 3, 1, 7]],
+    ["FIVE_TO_TEN_MILLION", [3, 1, 3, 3, 1, 5, 1, 1, 3, 2, 3, 3, 1, 7]],
+    ["TEN_TO_TWENTY_MILLION", [3, 1, 3, 3, 1, 5, 1, 1, 3, 2, 3, 3, 1, 7]],
+    ["ABOVE_TWENTY_MILLION", [3, 1, 3, 3, 1, 5, 1, 1, 3, 2, 3, 3, 1, 7]],
   ] as const)("shortens only document-to-announcement intervals for non-SLA %s", (category, durations) => {
     const original = structuredClone(approvedTemplateStepsForBudgetCategory(category));
     const steps = approvedTemplateStepsForProjectStatus("SLA_NON_COMPLIANT", category);
@@ -121,10 +132,10 @@ describe("approved procurement template", () => {
     ["ONE_TO_FIVE_MILLION", "SLA_NON_COMPLIANT", 31],
     ["EBIDDING_PURCHASE", "SLA_COMPLIANT", 29],
     ["EBIDDING_PURCHASE", "SLA_NON_COMPLIANT", 28],
-    ["SPECIFIC_METHOD_OVER_500K", "SLA_COMPLIANT", 16],
-    ["SPECIFIC_METHOD_UNDER_500K", "SLA_COMPLIANT", 8],
+    ["SPECIFIC_METHOD_OVER_500K", "SLA_COMPLIANT", 18],
+    ["SPECIFIC_METHOD_UNDER_500K", "SLA_COMPLIANT", 10],
     ["SELECTIVE_METHOD", "SLA_COMPLIANT", 32],
-    ["FIVE_TO_TEN_MILLION", "SLA_NON_COMPLIANT", 42],
+    ["FIVE_TO_TEN_MILLION", "SLA_NON_COMPLIANT", 37],
   ] as const)("previews %s / %s as %i working days", (category, status, days) => {
     expect(defaultTimelineWorkingDays(category, status)).toBe(days);
   });
@@ -135,6 +146,6 @@ describe("approved procurement template", () => {
       step.order === 6 ? { ...step, workingDaysToNext: 3 } : step,
     );
 
-    expect(timelineWorkingDays({ budgetCategory, steps })).toBe(8);
+    expect(timelineWorkingDays({ budgetCategory, steps })).toBe(10);
   });
 });

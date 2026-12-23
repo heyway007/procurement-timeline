@@ -15,6 +15,21 @@ export function isPresentMilestone(label: string): boolean {
   return label.includes("Present");
 }
 
+export const MIN_OFFER_PERIOD_WORKING_DAYS = 3;
+export const MAX_OFFER_PERIOD_WORKING_DAYS = 5;
+export const DEFAULT_OFFER_PERIOD_WORKING_DAYS = MAX_OFFER_PERIOD_WORKING_DAYS;
+
+export function isOfferPeriodMilestone(label: string): boolean {
+  return label.includes("กำหนดขอรับ/ซื้อเอกสาร") ||
+    label.includes("เว้นระยะเวลาในการยื่นเสนอราคา");
+}
+
+export function isOfferPeriodWorkingDays(days: number): boolean {
+  return Number.isInteger(days) &&
+    days >= MIN_OFFER_PERIOD_WORKING_DAYS &&
+    days <= MAX_OFFER_PERIOD_WORKING_DAYS;
+}
+
 export const DOCUMENT_REVIEW_WINDOW_WORKING_DAYS = 2;
 export const NEGOTIATION_WINDOW_WORKING_DAYS = 2;
 export const LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS = 3;

@@ -14,13 +14,14 @@ import {
 import type { ScheduledTimeline } from "@/lib/schedule/types";
 import {
   isBidSubmissionMilestone,
+  isOfferPeriodMilestone,
   isPresentMilestone,
   LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS,
   PRESENT_WINDOW_WORKING_DAYS,
   SELECTIVE_PRESENT_WINDOW_WORKING_DAYS,
 } from "@/lib/schedule/milestone-kind";
 import type { HolidayCalendarReader, ProjectRepository } from "./repository";
-import { createProjectSchema, listProjectsSchema, updateBidSubmissionTimeSchema, versionSchema } from "./schema";
+import { createProjectSchema, isoDateSchema, listProjectsSchema, updateBidSubmissionTimeSchema, versionSchema } from "./schema";
 import { defaultBudgetForCategory, generatedProjectName } from "./auto-values";
 import { summarizeTimeline } from "./timeline-summary";
 import type {
@@ -139,11 +140,30 @@ export class ProjectService {
 
   async adjustStep(id: string, input: AdjustStepInput): Promise<ProjectRecord> {
     versionSchema.parse(input.version);
+    isoDateSchema.parse(input.newDate);
+    isoDateSchema.optional().parse(input.newEndDate);
     const project = await this.getRaw(id);
     this.assertVersion(project, input.version);
     const index = project.steps.findIndex((step) => step.order === input.order);
     if (index < 0) throw new Error("MILESTONE_NOT_FOUND");
     const isNonSla = project.projectStatusType === "SLA_NON_COMPLIANT";
+    const holidays = await this.calendar.listHolidayDates();
+    const changed = adjustMilestone(
+      this.toTimeline(project),
+      input.order,
+      input.newDate,
+      holidays,
+      {
+        allowSameDay: isNonSla,
+        preserveManualDates: isNonSla,
+        offerPeriodEndDate: input.newEndDate,
+        // The saved 13-step specific-method template used a three-day negotiation window.
+        negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project)
+          ? LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS
+          : undefined,
+        presentWindowWorkingDays: this.presentWindowWorkingDays(project),
+      },
+    );
 
     if (
       !isNonSla &&
@@ -153,7 +173,6 @@ export class ProjectService {
       throw new Error("DOWNSTREAM_ADJUSTMENTS_WILL_BE_REPLACED");
     }
 
-    const holidays = await this.calendar.listHolidayDates();
     if (index > 0) {
       const previous = project.steps[index - 1];
       const actualDurationToNext = countWorkingDayAdditions(
@@ -163,28 +182,14 @@ export class ProjectService {
         isNonSla,
       );
       if (
-        !isNonSla && actualDurationToNext < previous.workingDaysToNext &&
+        !isNonSla && !isOfferPeriodMilestone(previous.label) &&
+        actualDurationToNext < previous.workingDaysToNext &&
         !input.confirmShortening
       ) {
         throw new Error("DURATION_SHORTER_THAN_TEMPLATE");
       }
     }
 
-    const changed = adjustMilestone(
-      this.toTimeline(project),
-      input.order,
-      input.newDate,
-      holidays,
-      {
-        allowSameDay: isNonSla,
-        preserveManualDates: isNonSla,
-        // The saved 13-step specific-method template used a three-day negotiation window.
-        negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project)
-          ? LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS
-          : undefined,
-        presentWindowWorkingDays: this.presentWindowWorkingDays(project),
-      },
-    );
     return this.replaceTimeline(project, changed, input.version, holidays);
   }
 

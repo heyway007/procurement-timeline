@@ -110,6 +110,7 @@ export async function adjustProjectStep(
   version: number,
   confirmShortening = false,
   confirmOverwrite = false,
+  newEndDate?: string,
 ): Promise<ProjectRecord> {
   const result = await requestJson<{ project: ProjectRecord }>(
     `/api/projects/${id}/steps/${order}`,
@@ -117,6 +118,7 @@ export async function adjustProjectStep(
       method: "PATCH",
       body: JSON.stringify({
         newDate,
+        newEndDate,
         version,
         confirmShortening,
         confirmOverwrite,

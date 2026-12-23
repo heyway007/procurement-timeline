@@ -3,6 +3,7 @@ import type { BidSubmissionTimeSlot } from "./milestone-kind";
 export type ScheduleOptions = {
   allowSameDay?: boolean;
   preserveManualDates?: boolean;
+  offerPeriodEndDate?: string;
   negotiationWindowWorkingDays?: number;
   presentWindowWorkingDays?: number;
 };

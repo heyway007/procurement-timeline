@@ -64,6 +64,7 @@ export type CreateProjectInput = {
 export type AdjustStepInput = {
   order: number;
   newDate: string;
+  newEndDate?: string;
   version: number;
   confirmShortening: boolean;
   confirmOverwrite: boolean;

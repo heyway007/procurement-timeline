@@ -199,7 +199,7 @@ describe("schedule engine", () => {
   });
 
   it.each([
-    [6, "2026-07-24", "2026-07-27", "2026-07-29"],
+    [6, "2026-07-17", "2026-07-20", "2026-07-22"],
     [1, "2026-07-07", "2026-07-22", "2026-07-24"],
   ] as const)("restores the two-day document review window when step %s clears its selected day", (order, date, reviewDate, nextDate) => {
     const base = buildTimeline(
@@ -320,6 +320,21 @@ describe("schedule engine", () => {
       expect(changed.timeline.milestones[1].scheduledDate).toBe("2026-07-13");
       expect(changed.timeline.milestones[2].scheduledDate).toBe("2026-07-20");
     }
+  });
+
+  it("recalculates a valid offer window and reports a conflict when holidays shrink a fixed bid window below three days", () => {
+    const base = buildTimeline(approvedTemplateStepsForBudgetCategory("ONE_TO_FIVE_MILLION"), "2026-07-06", new Set());
+    const fixedBid = adjustMilestone(base, 4, "2026-07-17", new Set());
+    const recalculated = recalculateWithManualAnchors(fixedBid, new Set(["2026-07-14"]));
+    expect(recalculated.kind).toBe("ok");
+    if (recalculated.kind === "ok") {
+      expect(recalculated.timeline.milestones[2].workingDaysToNext).toBe(3);
+      expect(recalculated.timeline.milestones[3].scheduledDate).toBe("2026-07-17");
+    }
+    expect(recalculateWithManualAnchors(fixedBid, new Set(["2026-07-14", "2026-07-15"]))).toEqual({
+      kind: "conflict",
+      order: 4,
+    });
   });
 
   it("reports a conflict when a manual anchor becomes a holiday", () => {

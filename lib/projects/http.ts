@@ -38,12 +38,27 @@ const knownErrors: Record<string, MappedProjectError> = {
       message: "วันที่เลือกต้องเป็นวันทำการราชการ",
     },
   },
+  INVALID_ISO_DATE: {
+    status: 422,
+    body: { code: "INVALID_ISO_DATE", message: "รูปแบบวันที่ไม่ถูกต้อง" },
+  },
   DATE_MUST_BE_AFTER_PREVIOUS: {
     status: 422,
     body: {
       code: "DATE_MUST_BE_AFTER_PREVIOUS",
       message: "วันที่เลือกต้องอยู่หลังขั้นตอนก่อนหน้า",
     },
+  },
+  OFFER_PERIOD_OUT_OF_RANGE: {
+    status: 422,
+    body: {
+      code: "OFFER_PERIOD_OUT_OF_RANGE",
+      message: "ระยะเวลาขอรับ/ซื้อเอกสารหรือเว้นระยะยื่นเสนอราคาต้องอยู่ระหว่าง 3–5 วันทำการ",
+    },
+  },
+  DATE_RANGE_NOT_SUPPORTED: {
+    status: 422,
+    body: { code: "DATE_RANGE_NOT_SUPPORTED", message: "ขั้นตอนนี้ไม่รองรับการแก้ไขช่วงวันที่" },
   },
   SIGNING_DATE_MUST_FOLLOW_WINNER_ANNOUNCEMENT: {
     status: 422,

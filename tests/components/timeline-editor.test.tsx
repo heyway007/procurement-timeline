@@ -8,11 +8,13 @@ import {
   approvedTemplateStepsForBudgetCategory,
 } from "@/lib/schedule/approved-template";
 import { adjustMilestone, buildTimeline } from "@/lib/schedule/engine";
+import { addWorkingDays } from "@/lib/schedule/date";
+import { isOfferPeriodMilestone } from "@/lib/schedule/milestone-kind";
 import type { ProjectRecord } from "@/lib/projects/types";
 import { summarizeTimeline } from "@/lib/projects/timeline-summary";
 import { ApiError } from "@/lib/ui/api-client";
 import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
-import { formatThaiDateWithWeekday } from "@/lib/ui/date-format";
+import { formatThaiDateRangeWithWeekday, formatThaiDateWithWeekday } from "@/lib/ui/date-format";
 
 vi.mock("sweetalert2", () => ({
   default: {
@@ -115,6 +117,91 @@ describe("TimelineDetail", () => {
     await user.type(screen.getByLabelText("วันที่ใหม่"), project.startDate);
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
     expect(onAdjustStep).toHaveBeenCalledWith(2, project.startDate, project.version, false, false);
+  });
+
+  it.each(BUDGET_CATEGORIES)("edits the start and end of the five-day offer period for %s", async (budgetCategory) => {
+    const user = userEvent.setup();
+    const holidays = new Set<string>();
+    const timeline = buildTimeline(approvedTemplateStepsForBudgetCategory(budgetCategory), "2026-07-06", holidays);
+    const project = { ...projectFixture(), budgetCategory, steps: timeline.milestones, processEndDate: timeline.processEndDate };
+    const periodIndex = project.steps.findIndex((step) => isOfferPeriodMilestone(step.label));
+    const period = project.steps[periodIndex];
+    const initialEnd = addWorkingDays(period.scheduledDate, 4, holidays);
+    const onAdjustStep = vi.fn(async (order: number, date: string, _version: number, _shortening: boolean, _overwrite: boolean, endDate?: string) => {
+      const changed = adjustMilestone(timeline, order, date, holidays, { offerPeriodEndDate: endDate });
+      return { ...project, steps: changed.milestones, processEndDate: changed.processEndDate };
+    });
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
+
+    const row = screen.getAllByTestId("timeline-step")[periodIndex];
+    expect(within(row).getByText(formatThaiDateRangeWithWeekday(period.scheduledDate, initialEnd))).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${period.order}` }));
+    expect(screen.getByLabelText("วันที่เริ่มต้น")).toHaveValue(period.scheduledDate);
+    const endSelect = screen.getByLabelText("วันที่สิ้นสุด");
+    expect(endSelect).toHaveValue("5");
+    expect(within(endSelect).getAllByRole("option").map((option) => (option as HTMLOptionElement).value)).toEqual(["3", "4", "5"]);
+
+    const newStart = addWorkingDays(period.scheduledDate, 1, holidays);
+    const newEnd = addWorkingDays(newStart, 2, holidays);
+    await user.clear(screen.getByLabelText("วันที่เริ่มต้น"));
+    await user.type(screen.getByLabelText("วันที่เริ่มต้น"), newStart);
+    await user.selectOptions(endSelect, "3");
+    expect(within(endSelect).getByRole("option", { name: `${formatThaiDateWithWeekday(newEnd)} · 3 วันทำการ` })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+
+    expect(onAdjustStep).toHaveBeenCalledWith(period.order, newStart, project.version, false, false, newEnd);
+    await waitFor(() => expect(within(row).getByText(formatThaiDateRangeWithWeekday(newStart, newEnd))).toBeInTheDocument());
+    expect(row.querySelector(".print-step-hint")).toHaveTextContent("3 วันทำการถึงขั้นตอนถัดไป");
+    expect(screen.getAllByTestId("timeline-step")[periodIndex + 1]).toHaveTextContent(
+      formatThaiDateWithWeekday(addWorkingDays(newEnd, 1, holidays)),
+    );
+  });
+
+  it("offers only working-day end dates across the New Year and saves the chosen date", async () => {
+    const user = userEvent.setup();
+    const budgetCategory = "ONE_TO_FIVE_MILLION";
+    const startDate = "2026-12-22";
+    const holidays = new Set(["2026-12-31", "2027-01-01"]);
+    const timeline = buildTimeline(approvedTemplateStepsForBudgetCategory(budgetCategory), startDate, holidays);
+    const project: ProjectRecord = {
+      ...smallBudgetProjectFixture(), startDate, steps: timeline.milestones, processEndDate: timeline.processEndDate,
+    };
+    project.timelineSummary = summarizeTimeline(project, holidays);
+    const selected = adjustMilestone(timeline, 3, "2026-12-29", holidays, { offerPeriodEndDate: "2027-01-05" });
+    const updated = { ...project, steps: selected.milestones, processEndDate: selected.processEndDate, version: 2 };
+    updated.timelineSummary = summarizeTimeline(updated, holidays);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/steps/3")) return Response.json({ project: updated });
+      if (url.startsWith("/api/holidays?year=")) {
+        return Response.json({ holidays: [...holidays].filter((date) => url.endsWith(date.slice(0, 4))).map((date) => ({ date })) });
+      }
+      return Response.json({ project });
+    });
+
+    try {
+      render(<TimelineDetail projectId={project.id} />);
+      const row = (await screen.findAllByTestId("timeline-step"))[2];
+      expect(await within(row).findByText(formatThaiDateRangeWithWeekday("2026-12-29", "2027-01-06"))).toBeInTheDocument();
+      await user.click(within(row).getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 3" }));
+      const endSelect = screen.getByLabelText("วันที่สิ้นสุด");
+      expect(within(endSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
+        `${formatThaiDateWithWeekday("2027-01-04")} · 3 วันทำการ`,
+        `${formatThaiDateWithWeekday("2027-01-05")} · 4 วันทำการ`,
+        `${formatThaiDateWithWeekday("2027-01-06")} · 5 วันทำการ`,
+      ]);
+      await user.selectOptions(endSelect, "4");
+      await user.click(screen.getByRole("button", { name: "ตกลง" }));
+
+      expect(await within(row).findByText(formatThaiDateRangeWithWeekday("2026-12-29", "2027-01-05"))).toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/api/projects/${project.id}/steps/3`,
+        expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"newEndDate":"2027-01-05"') }),
+      );
+      expect(screen.getAllByTestId("timeline-step")[3]).toHaveTextContent(formatThaiDateWithWeekday("2027-01-06"));
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it.each(["SLA_NON_COMPLIANT", "SLA_COMPLIANT"] as const)("rejects invalid ordering before submitting for %s", async (projectStatusType) => {
@@ -391,7 +478,7 @@ describe("TimelineDetail", () => {
       }
     });
 
-    it("previews 16 to 8 working days and sends a schedule reset only after confirmation", async () => {
+    it("previews 18 to 10 working days and sends a schedule reset only after confirmation", async () => {
       const user = userEvent.setup();
       const projectForCategory = (budgetCategory: ProjectRecord["budgetCategory"]): ProjectRecord => {
         const original = projectFixture();
@@ -407,13 +494,13 @@ describe("TimelineDetail", () => {
         await user.click(screen.getByRole("button", { name: "แก้ไขข้อมูลโครงการ" }));
         const editor = within(screen.getByRole("dialog", { name: "แก้ไขข้อมูลโครงการ" }));
         await user.selectOptions(editor.getByRole("combobox", { name: "วิธี / วงเงิน" }), saved.budgetCategory);
-        expect(editor.getByText("16 วันทำการ")).toBeInTheDocument();
-        expect(editor.getByText("8 วันทำการ")).toBeInTheDocument();
-        expect(screen.getByTestId("timeline-summary")).toHaveTextContent("16 วันทำการ");
+        expect(editor.getByText("18 วันทำการ")).toBeInTheDocument();
+        expect(editor.getByText("10 วันทำการ")).toBeInTheDocument();
+        expect(screen.getByTestId("timeline-summary")).toHaveTextContent("18 วันทำการ");
         expect(screen.getAllByTestId("timeline-step")).toHaveLength(7);
         await user.click(editor.getByRole("button", { name: "บันทึก" }));
-        expect(editor.getByText("16 วันทำการ")).toBeInTheDocument();
-        expect(editor.getByText("8 วันทำการ")).toBeInTheDocument();
+        expect(editor.getByText("18 วันทำการ")).toBeInTheDocument();
+        expect(editor.getByText("10 วันทำการ")).toBeInTheDocument();
         expect(editor.getByText(/วันเริ่มต้นเดิม.*วันที่เคยปรับเอง/)).toBeInTheDocument();
         expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -424,7 +511,7 @@ describe("TimelineDetail", () => {
         await user.click(editor.getByRole("button", { name: "บันทึก" }));
         await user.click(editor.getByRole("button", { name: "ยืนยันและบันทึก" }));
 
-        expect(await within(screen.getByTestId("timeline-summary")).findByText("8 วันทำการ")).toBeInTheDocument();
+        expect(await within(screen.getByTestId("timeline-summary")).findByText("10 วันทำการ")).toBeInTheDocument();
         expect(fetchSpy).toHaveBeenCalledOnce();
         expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({
           budgetCategory: saved.budgetCategory,
@@ -432,7 +519,7 @@ describe("TimelineDetail", () => {
           version: project.version,
           confirmReset: true,
         });
-        expect(screen.getByTestId("print-total-days")).toHaveTextContent("8 วันทำการ");
+        expect(screen.getByTestId("print-total-days")).toHaveTextContent("10 วันทำการ");
         expect(screen.getAllByTestId("timeline-step")).toHaveLength(6);
         expect(within(screen.getByTestId("timeline-table")).getByText("ส่งอีเมลเชิญยื่นเสนอราคา")).toBeInTheDocument();
       } finally {
@@ -697,7 +784,7 @@ describe("TimelineDetail", () => {
     expect(screen.queryByText("กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)")).not.toBeInTheDocument();
   });
 
-  it("shows 16 working days through the specific method winner announcement and shows signing as step 8", () => {
+  it("shows 18 working days through the specific method winner announcement and shows signing as step 8", () => {
     const budgetCategory = "SPECIFIC_METHOD_OVER_500K";
     const startDate = "2026-07-10";
     const timeline = buildTimeline(
@@ -716,8 +803,8 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId={project.id} initialProject={project} />);
 
     const summary = within(screen.getByTestId("timeline-summary"));
-    expect(summary.getByText("16 วันทำการ")).toBeInTheDocument();
-    expect(screen.getByTestId("print-total-days")).toHaveTextContent("16 วันทำการ");
+    expect(summary.getByText("18 วันทำการ")).toBeInTheDocument();
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("18 วันทำการ");
 
     const table = within(screen.getByTestId("timeline-table"));
     const rows = table.getAllByTestId("timeline-step");
@@ -725,16 +812,16 @@ describe("TimelineDetail", () => {
     expect(rows[2]).toHaveTextContent("จัดทำและส่งหนังสือเชิญยื่นเสนอราคา");
     expect(rows[2]).toHaveTextContent("เว็บไซต์กรมบัญชีกลาง (e-GP)");
     expect(rows[2]).not.toHaveTextContent("อย่างน้อย 3 ราย");
-    expect(rows[3]).toHaveTextContent("วันอังคาร 21 ก.ค. 2569 - วันพฤหัสบดี 23 ก.ค. 2569");
+    expect(rows[3]).toHaveTextContent("วันอังคาร 21 ก.ค. 2569 - วันจันทร์ 27 ก.ค. 2569");
     expect(rows[6]).toHaveTextContent("ประกาศผู้ชนะการเสนอราคา");
-    expect(within(rows[6]).getByText("วันศุกร์ 31 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[6]).getByText("วันอังคาร 4 ส.ค. 2569")).toBeInTheDocument();
 
     expect(table.getByText("8")).toBeInTheDocument();
     expect(table.getByText("วันที่เริ่มลงนามในสัญญาได้")).toBeInTheDocument();
-    expect(table.getByText("วันจันทร์ 3 ส.ค. 2569")).toBeInTheDocument();
+    expect(table.getByText("วันพุธ 5 ส.ค. 2569")).toBeInTheDocument();
   });
 
-  it("shows 8 working days through the specific method winner announcement for budgets up to 500,000 baht", () => {
+  it("shows 10 working days through the specific method winner announcement for budgets up to 500,000 baht", () => {
     const budgetCategory = "SPECIFIC_METHOD_UNDER_500K";
     const startDate = "2026-07-22";
     const timeline = buildTimeline(
@@ -754,22 +841,22 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId={project.id} initialProject={project} />);
 
     const summary = within(screen.getByTestId("timeline-summary"));
-    expect(summary.getByText("8 วันทำการ")).toBeInTheDocument();
-    expect(screen.getByTestId("print-total-days")).toHaveTextContent("8 วันทำการ");
+    expect(summary.getByText("10 วันทำการ")).toBeInTheDocument();
+    expect(screen.getByTestId("print-total-days")).toHaveTextContent("10 วันทำการ");
 
     const table = within(screen.getByTestId("timeline-table"));
     const rows = table.getAllByTestId("timeline-step");
     expect(rows).toHaveLength(6);
     expect(rows[1]).toHaveTextContent("ส่งอีเมลเชิญยื่นเสนอราคา");
-    expect(rows[2]).toHaveTextContent("วันศุกร์ 24 ก.ค. 2569 - วันอังคาร 28 ก.ค. 2569");
+    expect(rows[2]).toHaveTextContent("วันศุกร์ 24 ก.ค. 2569 - วันพฤหัสบดี 30 ก.ค. 2569");
     expect(rows[3]).toHaveTextContent("เวลา 08.30–16.30 น.");
     expect(rows[5]).toHaveTextContent("ประกาศผู้ชนะการเสนอราคา");
     expect(rows[5]).toHaveTextContent("เว็บไซต์กรมบัญชีกลาง (e-GP)");
-    expect(within(rows[5]).getByText("วันศุกร์ 31 ก.ค. 2569")).toBeInTheDocument();
+    expect(within(rows[5]).getByText("วันอังคาร 4 ส.ค. 2569")).toBeInTheDocument();
 
     expect(table.getByText("7")).toBeInTheDocument();
     expect(table.getByText("วันที่เริ่มลงนามในสัญญาได้")).toBeInTheDocument();
-    expect(table.getByText("วันจันทร์ 3 ส.ค. 2569")).toBeInTheDocument();
+    expect(table.getByText("วันพุธ 5 ส.ค. 2569")).toBeInTheDocument();
   });
 
   it("shows the selective method's negotiation and document preparation durations", () => {
@@ -984,13 +1071,13 @@ describe("TimelineDetail", () => {
 
   it.each([
     [2, "2026-07-07", 1, "วันจันทร์ 6 ก.ค. 2569", 31, "ไม่เป็นไปตาม SLA"],
-    [6, "2026-07-15", 2, "วันจันทร์ 13 ก.ค. 2569 - วันอังคาร 14 ก.ค. 2569", 29, "ไม่เป็นไปตาม SLA"],
+    [6, "2026-07-16", 3, "วันจันทร์ 13 ก.ค. 2569 - วันพุธ 15 ก.ค. 2569", 30, "เป็นไปตาม SLA"],
     [8, "2026-07-22", 1, "วันอังคาร 21 ก.ค. 2569", 30, "เป็นไปตาม SLA"],
   ] as const)("updates the stage dates, durations and SLA after saving step %i", async (order, newDate, previousDays, previousDate, workingDays, slaStatus) => {
     const user = userEvent.setup();
     const project = selectiveMethodProjectFixture();
     render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={async (stepOrder, date, _version, confirmShortening) => {
-      if (!confirmShortening) throw new ApiError("DURATION_SHORTER_THAN_TEMPLATE", "ระยะใหม่สั้นกว่าค่าแม่แบบ", 422);
+      if (order !== 6 && !confirmShortening) throw new ApiError("DURATION_SHORTER_THAN_TEMPLATE", "ระยะใหม่สั้นกว่าค่าแม่แบบ", 422);
       const changed = adjustMilestone({
         milestones: project.steps,
         processEndDate: project.processEndDate,
@@ -1009,7 +1096,11 @@ describe("TimelineDetail", () => {
 
     await waitFor(() => expect(summary.getByText(`${workingDays} วันทำการ`)).toBeInTheDocument());
     expect(summary.getByText(slaStatus, { exact: true })).toBeInTheDocument();
-    expect(swalFire).toHaveBeenCalledWith(expect.objectContaining({ title: "ยืนยันการปรับระยะเวลา?" }));
+    if (order === 6) {
+      expect(swalFire).not.toHaveBeenCalledWith(expect.objectContaining({ title: "ยืนยันการปรับระยะเวลา?" }));
+    } else {
+      expect(swalFire).toHaveBeenCalledWith(expect.objectContaining({ title: "ยืนยันการปรับระยะเวลา?" }));
+    }
     const previousRow = screen.getAllByTestId("timeline-step")[order - 2];
     expect(within(previousRow).getByText(previousDate)).toBeInTheDocument();
     expect(previousRow.querySelector(".print-step-hint")).toHaveTextContent(`${previousDays} วันทำการถึงขั้นตอนถัดไป`);
