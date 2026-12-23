@@ -18,9 +18,11 @@ export function isPresentMilestone(label: string): boolean {
 export const MIN_OFFER_PERIOD_WORKING_DAYS = 3;
 export const MAX_OFFER_PERIOD_WORKING_DAYS = 5;
 export const DEFAULT_OFFER_PERIOD_WORKING_DAYS = MAX_OFFER_PERIOD_WORKING_DAYS;
+export const OFFER_PERIOD_LABEL = "ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา";
 
 export function isOfferPeriodMilestone(label: string): boolean {
-  return label.includes("กำหนดขอรับ/ซื้อเอกสาร") ||
+  return label.includes(OFFER_PERIOD_LABEL) ||
+    label.includes("กำหนดขอรับ/ซื้อเอกสาร") ||
     label.includes("เว้นระยะเวลาในการยื่นเสนอราคา");
 }
 

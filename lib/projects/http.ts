@@ -1,4 +1,5 @@
 import { ZodError } from "zod";
+import { OFFER_PERIOD_LABEL } from "@/lib/schedule/milestone-kind";
 
 type ErrorBody = {
   code: string;
@@ -53,7 +54,7 @@ const knownErrors: Record<string, MappedProjectError> = {
     status: 422,
     body: {
       code: "OFFER_PERIOD_OUT_OF_RANGE",
-      message: "ระยะเวลาขอรับ/ซื้อเอกสารหรือเว้นระยะยื่นเสนอราคาต้องอยู่ระหว่าง 3–5 วันทำการ",
+      message: `${OFFER_PERIOD_LABEL}ต้องอยู่ระหว่าง 3–5 วันทำการ`,
     },
   },
   DATE_RANGE_NOT_SUPPORTED: {

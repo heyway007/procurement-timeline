@@ -6,6 +6,7 @@ import {
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
   isPresentMilestone,
   NEGOTIATION_WINDOW_WORKING_DAYS,
+  OFFER_PERIOD_LABEL,
   PRESENT_WINDOW_WORKING_DAYS,
   SELECTIVE_PRESENT_WINDOW_WORKING_DAYS,
 } from "./milestone-kind";
@@ -46,8 +47,7 @@ export const APPROVED_TEMPLATE_STEPS = [
   {
     order: 6,
     workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS,
-    label:
-      "กำหนดขอรับ/ซื้อเอกสาร (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)",
+    label: `${OFFER_PERIOD_LABEL} (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)`,
   },
   {
     order: 7,
@@ -107,7 +107,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 2, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
   { order: 3, workingDaysToNext: 1, label: "จัดทำเอกสาร หนังสือเชิญยื่นเสนอราคาจำนวนอย่างน้อย 3 ราย" },
   { order: 4, workingDaysToNext: 1, label: "จัดส่งหนังสือเชิญยื่นเสนอราคา ทาง E-Mail" },
-  { order: 5, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  { order: 5, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: OFFER_PERIOD_LABEL },
   { order: 6, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
   { order: 8, workingDaysToNext: SELECTIVE_PRESENT_WINDOW_WORKING_DAYS, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันเดียวหรือช่วงวันที่" },
@@ -121,7 +121,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
 const SPECIFIC_UNDER_500K_TEMPLATE_STEPS = [
   { order: 1, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานขอซื้อขอจ้าง แต่งตั้งคณะกรรมการ" },
   { order: 2, workingDaysToNext: 1, label: "ส่งอีเมลเชิญยื่นเสนอราคา" },
-  { order: 3, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  { order: 3, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: OFFER_PERIOD_LABEL },
   { order: 4, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 5, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },
   { order: 6, workingDaysToNext: 1, label: "ประกาศผู้ชนะการเสนอราคา บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },
@@ -131,7 +131,7 @@ const SPECIFIC_OVER_500K_TEMPLATE_STEPS = [
   { order: 1, workingDaysToNext: 4, label: "จัดทำเอกสาร รายงานขอซื้อขอจ้าง แต่งตั้งคณะกรรมการ" },
   { order: 2, workingDaysToNext: 2, label: "จัดทำเอกสาร รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
   { order: 3, workingDaysToNext: 1, label: "จัดทำและส่งหนังสือเชิญยื่นเสนอราคาผ่านเว็บไซต์กรมบัญชีกลาง (e-GP)" },
-  { order: 4, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  { order: 4, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: OFFER_PERIOD_LABEL },
   { order: 5, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 6, workingDaysToNext: 4, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },
   { order: 7, workingDaysToNext: 1, label: "ประกาศผู้ชนะการเสนอราคา บนเว็บไซต์กรมบัญชีกลาง (e-GP)" },

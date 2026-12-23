@@ -65,6 +65,7 @@ import {
   isSelectableDocumentReviewMilestone,
   MAX_OFFER_PERIOD_WORKING_DAYS,
   MIN_OFFER_PERIOD_WORKING_DAYS,
+  OFFER_PERIOD_LABEL,
   type BidSubmissionTimeSlot,
 } from "@/lib/schedule/milestone-kind";
 import {
@@ -139,6 +140,7 @@ type StepTooltipPosition = {
 type StepPresentation = {
   title: string;
   subtitle?: string;
+  icon?: IconDefinition;
 };
 
 const SELECTIVE_METHOD_STEP_PRESENTATIONS: Record<number, StepPresentation> = {
@@ -146,7 +148,7 @@ const SELECTIVE_METHOD_STEP_PRESENTATIONS: Record<number, StepPresentation> = {
   2: { title: "จัดทำเอกสาร", subtitle: "รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
   3: { title: "จัดทำเอกสาร", subtitle: "หนังสือเชิญยื่นเสนอราคาจำนวนอย่างน้อย 3 ราย" },
   4: { title: "จัดส่งหนังสือเชิญยื่นเสนอราคา", subtitle: "ทาง E-Mail" },
-  5: { title: "เว้นระยะเวลาในการยื่นเสนอราคา" },
+  5: { title: OFFER_PERIOD_LABEL, icon: faClock },
   6: { title: "กำหนดวันยื่นเสนอราคา", subtitle: "เวลา 8.30-16.30 น." },
   7: { title: "ตรวจสอบเอกสารเสนอราคา", subtitle: "เลือกวันใดวันหนึ่ง" },
   8: { title: "กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", subtitle: "เลือกวันเดียวหรือช่วงวันที่" },
@@ -226,10 +228,11 @@ function stepPresentation(
       subtitle: "บนเว็บไซต์กรมบัญชีกลาง (e-GP)",
     };
   }
-  if (label.startsWith("กำหนดขอรับ/ซื้อเอกสาร")) {
+  if (isOfferPeriodMilestone(label)) {
     return {
-      title: "กำหนดขอรับ/ซื้อเอกสาร",
+      title: OFFER_PERIOD_LABEL,
       subtitle: "ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง (e-GP)",
+      icon: faCartShopping,
     };
   }
   if (isBidSubmissionMilestone(label)) {
@@ -275,6 +278,7 @@ function stepPresentation(
 }
 
 function stepIcon(presentation: StepPresentation): IconDefinition {
+  if (presentation.icon) return presentation.icon;
   const title = presentation.title;
   if (title.includes("อุทธรณ์")) return faHourglassHalf;
   if (title.includes("คณะกรรมการ")) return faUsers;

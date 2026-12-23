@@ -568,7 +568,11 @@ describe("ProjectService", () => {
     const budgetCategory = "ABOVE_TWENTY_MILLION";
     const { project } = await service.create({ budgetCategory, startDate: "2026-07-06" });
     const template = approvedTemplateStepsForBudgetCategory(budgetCategory).map((step) =>
-      isOfferPeriodMilestone(step.label) ? { ...step, workingDaysToNext: 20 } : step,
+      isOfferPeriodMilestone(step.label) ? {
+        ...step,
+        label: "กำหนดขอรับ/ซื้อเอกสาร (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)",
+        workingDaysToNext: 20,
+      } : step,
     );
     const oldTimeline = buildTimeline(template, project.startDate, new Set());
     repository.items.set(project.id, { ...project, steps: oldTimeline.milestones, processEndDate: oldTimeline.processEndDate });

@@ -13,7 +13,7 @@ import { isActivityRangeMilestone, isOfferPeriodMilestone } from "@/lib/schedule
 import type { ProjectRecord } from "@/lib/projects/types";
 import { summarizeTimeline } from "@/lib/projects/timeline-summary";
 import { ApiError } from "@/lib/ui/api-client";
-import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
+import { BUDGET_CATEGORIES, isProcurementMethod } from "@/lib/projects/budget-category";
 import { formatThaiDate, formatThaiDateRangeWithWeekday, formatThaiDateWithWeekday, formatThaiMonthYear } from "@/lib/ui/date-format";
 
 vi.mock("sweetalert2", () => ({
@@ -141,6 +141,7 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
 
     const row = screen.getAllByTestId("timeline-step")[periodIndex];
+    expect(row.querySelector(".timeline-step-title")).toHaveTextContent("ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา");
     expect(within(row).getByText(formatThaiDateRangeWithWeekday(period.scheduledDate, initialEnd))).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${period.order}` }));
     const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
@@ -165,6 +166,30 @@ describe("TimelineDetail", () => {
     expect(screen.getAllByTestId("timeline-step")[periodIndex + 1]).toHaveTextContent(
       formatThaiDateWithWeekday(addWorkingDays(newEnd, 1, holidays)),
     );
+  });
+
+  it.each(BUDGET_CATEGORIES)("shows the new publication period title and date range editor for an existing %s timeline", async (budgetCategory) => {
+    const user = userEvent.setup();
+    const template = approvedTemplateStepsForBudgetCategory(budgetCategory).map((step) =>
+      isOfferPeriodMilestone(step.label) ? {
+        ...step,
+        label: isProcurementMethod(budgetCategory)
+          ? "เว้นระยะเวลาในการยื่นเสนอราคา"
+          : "กำหนดขอรับ/ซื้อเอกสาร (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)",
+      } : step,
+    );
+    const timeline = buildTimeline(template, "2026-07-06", new Set());
+    const project = { ...projectFixture(), budgetCategory, steps: timeline.milestones, processEndDate: timeline.processEndDate };
+    const period = project.steps.find((step) => isOfferPeriodMilestone(step.label))!;
+    const rangeEnd = addWorkingDays(period.scheduledDate, 4, new Set());
+    render(<TimelineDetail projectId={project.id} initialProject={project} />);
+
+    const row = screen.getAllByTestId("timeline-step")[period.order - 1];
+    expect(row.querySelector(".timeline-step-title")).toHaveTextContent("ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา");
+    expect(within(row).getByText(formatThaiDateRangeWithWeekday(period.scheduledDate, rangeEnd))).toBeInTheDocument();
+    expect(screen.queryByText(/กำหนดขอรับ\/ซื้อเอกสาร|เว้นระยะเวลาในการยื่นเสนอราคา/)).not.toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${period.order}` }));
+    expect(within(screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" })).getByText("5 วันทำการ")).toBeInTheDocument();
   });
 
   it.each(BUDGET_CATEGORIES.flatMap((budgetCategory) =>
@@ -769,7 +794,7 @@ describe("TimelineDetail", () => {
       ["เผยแพร่ร่างประกวดราคาเพื่อรับฟังคำวิจารณ์"],
       ["จัดทำเอกสาร", "ผลการวิจารณ์ • ประกวดราคา"],
       ["ประกาศประกวดราคา", "บนเว็บไซต์กรมบัญชีกลาง (e-GP)"],
-      ["กำหนดขอรับ/ซื้อเอกสาร", "ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง (e-GP)"],
+      ["ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา", "ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง (e-GP)"],
       ["กำหนดวันเสนอราคา (เวลา 9.00 น. - 12.00 น.)", "ยื่นเสนอราคาผ่านเว็บไซต์กรมบัญชีกลาง (e-GP)"],
       ["ตรวจสอบเอกสารเสนอราคา"],
       ["กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", "เลือกวันเดียวหรือช่วงวันที่"],
