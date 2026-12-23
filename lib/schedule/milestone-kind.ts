@@ -24,6 +24,18 @@ export function isOfferPeriodMilestone(label: string): boolean {
     label.includes("เว้นระยะเวลาในการยื่นเสนอราคา");
 }
 
+export function isNegotiationMilestone(label: string): boolean {
+  return label.includes("พิจารณาคัดเลือกผู้ชนะ") && label.includes("ต่อรองราคา");
+}
+
+export function isActivityRangeMilestone(label: string): boolean {
+  return isPresentMilestone(label) || isNegotiationMilestone(label);
+}
+
+export function isEditableDateRangeMilestone(label: string): boolean {
+  return isOfferPeriodMilestone(label) || isActivityRangeMilestone(label);
+}
+
 export function isOfferPeriodWorkingDays(days: number): boolean {
   return Number.isInteger(days) &&
     days >= MIN_OFFER_PERIOD_WORKING_DAYS &&
@@ -48,9 +60,7 @@ export function isSelectableNegotiationMilestone(step: {
   label: string;
 }): boolean {
   // Selective and legacy specific-method schedules use step 9 for negotiation.
-  return step.order === 9 &&
-    step.label.includes("พิจารณาคัดเลือกผู้ชนะ") &&
-    step.label.includes("ต่อรองราคา");
+  return step.order === 9 && isNegotiationMilestone(step.label);
 }
 
 export function isSingleDaySelectableMilestone(step: {

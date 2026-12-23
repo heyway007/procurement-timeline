@@ -156,7 +156,7 @@ export class ProjectService {
       {
         allowSameDay: isNonSla,
         preserveManualDates: isNonSla,
-        offerPeriodEndDate: input.newEndDate,
+        rangeEndDate: input.newEndDate,
         // The saved 13-step specific-method template used a three-day negotiation window.
         negotiationWindowWorkingDays: usesLegacySpecificMethodTemplate(project)
           ? LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS

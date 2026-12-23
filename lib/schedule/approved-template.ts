@@ -64,7 +64,7 @@ export const APPROVED_TEMPLATE_STEPS = [
   {
     order: 9,
     workingDaysToNext: PRESENT_WINDOW_WORKING_DAYS,
-    label: "กำหนดวันเวลาในการ Present (เลือกวันใดวันหนึ่ง)",
+    label: "กำหนดวันเวลาในการ Present (เลือกวันเดียวหรือช่วงวันที่)",
   },
   {
     order: 10,
@@ -110,7 +110,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 5, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: "เว้นระยะเวลาในการยื่นเสนอราคา" },
   { order: 6, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
-  { order: 8, workingDaysToNext: SELECTIVE_PRESENT_WINDOW_WORKING_DAYS, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันใดวันหนึ่ง" },
+  { order: 8, workingDaysToNext: SELECTIVE_PRESENT_WINDOW_WORKING_DAYS, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันเดียวหรือช่วงวันที่" },
   { order: 9, workingDaysToNext: NEGOTIATION_WINDOW_WORKING_DAYS, label: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ ต่อรองราคา" },
   { order: 10, workingDaysToNext: COMMITTEE_REPORT_DOCUMENTS_WORKING_DAYS, label: "จัดทำเอกสาร รายงานการประชุมและรายงานผลการพิจารณา แบบแจ้งเหตุผลเพิ่มเติม" },
   { order: 11, workingDaysToNext: 4, label: "จัดทำเอกสาร รายงานผลพิจารณา ประกาศผู้ชนะ" },

@@ -12,6 +12,8 @@ import type {
 import {
   DEFAULT_OFFER_PERIOD_WORKING_DAYS,
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
+  isActivityRangeMilestone,
+  isNegotiationMilestone,
   isOfferPeriodMilestone,
   isOfferPeriodWorkingDays,
   isPresentMilestone,
@@ -83,23 +85,27 @@ export function adjustMilestone(
     throw new Error("DATE_MUST_BE_WORKING_DAY");
   }
   const edited = timeline.milestones[index];
-  const endDate = options.offerPeriodEndDate;
+  const endDate = options.rangeEndDate ?? options.offerPeriodEndDate;
+  const editedOfferPeriod = isOfferPeriodMilestone(edited.label);
+  const editedActivityRange = isActivityRangeMilestone(edited.label);
+  const offerPeriodEndDate = editedOfferPeriod ? endDate : undefined;
   let workingDaysToNext = edited.workingDaysToNext;
-  if (isOfferPeriodMilestone(edited.label)) {
-    if (endDate !== undefined) {
-      if (!isWorkingDay(endDate, holidays)) throw new Error("DATE_MUST_BE_WORKING_DAY");
+  if (endDate !== undefined) {
+    if (!editedOfferPeriod && !editedActivityRange) throw new Error("DATE_RANGE_NOT_SUPPORTED");
+    if (!isWorkingDay(endDate, holidays)) throw new Error("DATE_MUST_BE_WORKING_DAY");
+    if (editedOfferPeriod) {
       if (
         endDate < addWorkingDays(newDate, MIN_OFFER_PERIOD_WORKING_DAYS - 1, holidays) ||
         endDate > addWorkingDays(newDate, MAX_OFFER_PERIOD_WORKING_DAYS - 1, holidays)
       ) {
         throw new Error("OFFER_PERIOD_OUT_OF_RANGE");
       }
-      workingDaysToNext = countWorkingDayAdditions(newDate, endDate, holidays, true) + 1;
-    } else if (!isOfferPeriodWorkingDays(workingDaysToNext)) {
-      workingDaysToNext = DEFAULT_OFFER_PERIOD_WORKING_DAYS;
+    } else if (endDate < newDate) {
+      throw new Error("DATE_RANGE_END_BEFORE_START");
     }
-  } else if (endDate !== undefined) {
-    throw new Error("DATE_RANGE_NOT_SUPPORTED");
+    workingDaysToNext = countWorkingDayAdditions(newDate, endDate, holidays, true) + 1;
+  } else if (editedOfferPeriod && !isOfferPeriodWorkingDays(workingDaysToNext)) {
+    workingDaysToNext = DEFAULT_OFFER_PERIOD_WORKING_DAYS;
   } else if (isSingleDaySelectableMilestone(edited)) {
     workingDaysToNext = SELECTED_DAY_WORKING_DAYS_TO_NEXT;
   }
@@ -117,6 +123,17 @@ export function adjustMilestone(
     milestones[index].scheduledDate = newDate;
     milestones[index].isDateManuallyAdjusted = true;
     milestones[index].workingDaysToNext = workingDaysToNext;
+    if (editedActivityRange && endDate !== undefined) {
+      const next = milestones[index + 1];
+      const fixedNextDate = next?.isDateManuallyAdjusted
+        ? next.scheduledDate
+        : !next && timeline.isProcessEndManuallyAdjusted ? timeline.processEndDate : undefined;
+      const earliestNextDate = options.allowSameDay
+        ? endDate : addWorkingDays(endDate, 1, holidays);
+      if (fixedNextDate && fixedNextDate < earliestNextDate) {
+        throw new Error("MANUAL_DATE_CONFLICT");
+      }
+    }
     // Existing holiday conflicts must remain editable one anchor at a time.
     // The newly selected date was validated above; ordering stays mandatory.
     const recalculated = recalculateAnchors(
@@ -128,14 +145,18 @@ export function adjustMilestone(
     if (recalculated.kind === "conflict") {
       throw new Error("MANUAL_DATE_CONFLICT");
     }
-    return validateOfferPeriodChange(timeline, recalculated.timeline, index, holidays, endDate);
+    if (editedActivityRange && endDate !== undefined) {
+      recalculated.timeline.milestones[index].workingDaysToNext = workingDaysToNext;
+    }
+    return validateOfferPeriodChange(timeline, recalculated.timeline, index, holidays, offerPeriodEndDate);
   }
   const milestones = timeline.milestones.map((item, cursor) => {
     const milestone = { ...item };
     if (cursor > index) {
       if (isSelectableDocumentReviewMilestone(item)) {
         milestone.workingDaysToNext = DOCUMENT_REVIEW_WINDOW_WORKING_DAYS;
-      } else if (isSelectableNegotiationMilestone(item)) {
+      } else if (isSelectableNegotiationMilestone(item) ||
+        (item.isDateManuallyAdjusted && isNegotiationMilestone(item.label))) {
         milestone.workingDaysToNext = options.negotiationWindowWorkingDays ?? NEGOTIATION_WINDOW_WORKING_DAYS;
       } else if (item.isDateManuallyAdjusted && isPresentMilestone(item.label)) {
         milestone.workingDaysToNext = options.presentWindowWorkingDays ?? PRESENT_WINDOW_WORKING_DAYS;
@@ -144,8 +165,8 @@ export function adjustMilestone(
     return milestone;
   });
   if (index === 0) {
-    if (isOfferPeriodMilestone(edited.label)) milestones[0].workingDaysToNext = workingDaysToNext;
-    return validateOfferPeriodChange(timeline, buildTimeline(milestones, newDate, holidays), index, holidays, endDate);
+    if (editedOfferPeriod || (editedActivityRange && endDate !== undefined)) milestones[0].workingDaysToNext = workingDaysToNext;
+    return validateOfferPeriodChange(timeline, buildTimeline(milestones, newDate, holidays), index, holidays, offerPeriodEndDate);
   }
 
   countWorkingDayAdditions(
@@ -178,7 +199,7 @@ export function adjustMilestone(
       holidays,
     ),
     isProcessEndManuallyAdjusted: false,
-  }, index, holidays, endDate);
+  }, index, holidays, offerPeriodEndDate);
 }
 
 function validateOfferPeriodChange(
@@ -280,7 +301,10 @@ function recalculateAnchors(
         ) {
           return { kind: "conflict", order: current.order };
         }
-        if (options.allowSameDay || (isOfferPeriod && isOfferPeriodWorkingDays(duration))) {
+        if (options.allowSameDay && previous.isDateManuallyAdjusted && isActivityRangeMilestone(previous.label)) {
+          // A fixed following stage may share the last day of the activity or leave a gap after it.
+          previous.workingDaysToNext = Math.min(previous.workingDaysToNext, duration === 0 ? 0 : duration + 1);
+        } else if (options.allowSameDay || (isOfferPeriod && isOfferPeriodWorkingDays(duration))) {
           previous.workingDaysToNext = duration;
         }
       } catch {

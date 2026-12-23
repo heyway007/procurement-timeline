@@ -30,7 +30,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Swal from "sweetalert2";
-import { OfferPeriodCalendar } from "@/components/timeline/offer-period-calendar";
+import { DateRangeCalendar } from "@/components/timeline/date-range-calendar";
 import { ProjectDetailsEditor } from "@/components/timeline/project-details-editor";
 import type { ProjectRecord } from "@/lib/projects/types";
 import { formatProjectName } from "@/lib/projects/name";
@@ -56,11 +56,13 @@ import {
   bidSubmissionTimeLabel,
   DEFAULT_OFFER_PERIOD_WORKING_DAYS,
   effectiveBidSubmissionTimeSlot,
+  isActivityRangeMilestone,
   isBidSubmissionMilestone,
+  isEditableDateRangeMilestone,
   isOfferPeriodMilestone,
   isOfferPeriodWorkingDays,
   isPresentMilestone,
-  isSingleDaySelectableMilestone,
+  isSelectableDocumentReviewMilestone,
   MAX_OFFER_PERIOD_WORKING_DAYS,
   MIN_OFFER_PERIOD_WORKING_DAYS,
   type BidSubmissionTimeSlot,
@@ -120,6 +122,12 @@ function isDateRangeMilestone(project: ProjectRecord, order: number): boolean {
   return order === 3 || order === 6;
 }
 
+function scheduledRangeDays(project: ProjectRecord, step: ProjectRecord["steps"][number], workingDays: number): number {
+  const mayShareLastDay = project.projectStatusType === "SLA_NON_COMPLIANT" &&
+    step.isDateManuallyAdjusted && isActivityRangeMilestone(step.label);
+  return Math.min(step.workingDaysToNext, workingDays + (mayShareLastDay ? 1 : 0));
+}
+
 type StepTooltipPosition = {
   left: number;
   top: number;
@@ -141,7 +149,7 @@ const SELECTIVE_METHOD_STEP_PRESENTATIONS: Record<number, StepPresentation> = {
   5: { title: "เว้นระยะเวลาในการยื่นเสนอราคา" },
   6: { title: "กำหนดวันยื่นเสนอราคา", subtitle: "เวลา 8.30-16.30 น." },
   7: { title: "ตรวจสอบเอกสารเสนอราคา", subtitle: "เลือกวันใดวันหนึ่ง" },
-  8: { title: "กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", subtitle: "เลือกวันใดวันหนึ่ง" },
+  8: { title: "กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", subtitle: "เลือกวันเดียวหรือช่วงวันที่" },
   9: { title: "คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา" },
   10: { title: "จัดทำเอกสาร", subtitle: "รายงานการประชุมและรายงานผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม" },
   11: { title: "จัดทำเอกสาร", subtitle: "รายงานผลพิจารณา • ประกาศผู้ชนะ" },
@@ -185,7 +193,10 @@ function stepPresentation(
   budgetCategory: ProjectRecord["budgetCategory"],
 ): StepPresentation {
   if (budgetCategory === "SELECTIVE_METHOD" || budgetCategory === "SPECIFIC_METHOD_UNDER_500K" || budgetCategory === "SPECIFIC_METHOD_OVER_500K") {
-    return SELECTIVE_METHOD_STEP_PRESENTATIONS[step.order] ?? { title: step.label };
+    const presentation = SELECTIVE_METHOD_STEP_PRESENTATIONS[step.order] ?? { title: step.label };
+    return isPresentMilestone(step.label) && step.isDateManuallyAdjusted
+      ? { title: presentation.title }
+      : presentation;
   }
   const label = step.label.replaceAll("ส่วนงานพัสดุฯ ", "");
   if (label.includes("จัดทำรายงานขอซื้อขอจ้าง")) {
@@ -233,7 +244,7 @@ function stepPresentation(
   if (isPresentMilestone(label)) {
     return {
       title: "กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)",
-      subtitle: step.isDateManuallyAdjusted ? undefined : "เลือกวันใดวันหนึ่ง",
+      subtitle: step.isDateManuallyAdjusted ? undefined : "เลือกวันเดียวหรือช่วงวันที่",
     };
   }
   if (label.startsWith("คณะกรรมการฯ")) {
@@ -294,8 +305,8 @@ export function TimelineDetail({
   const [editError, setEditError] = useState("");
   const [editingOrder, setEditingOrder] = useState<number | null>(null);
   const [newDate, setNewDate] = useState("");
-  const [offerPeriodDays, setOfferPeriodDays] = useState(DEFAULT_OFFER_PERIOD_WORKING_DAYS);
-  const [offerPeriodMonth, setOfferPeriodMonth] = useState("");
+  const [selectedRangeDays, setSelectedRangeDays] = useState(DEFAULT_OFFER_PERIOD_WORKING_DAYS);
+  const [rangeMonth, setRangeMonth] = useState("");
   const [holidayCalendar, setHolidayCalendar] = useState<{
     dates: ReadonlySet<string>;
     loadedYears: ReadonlySet<number>;
@@ -306,18 +317,22 @@ export function TimelineDetail({
   const [stepTooltipPosition, setStepTooltipPosition] = useState<StepTooltipPosition | null>(null);
   const editingStep = project?.steps.find((step) => step.order === editingOrder);
   const editingOfferPeriod = editingStep !== undefined && isOfferPeriodMilestone(editingStep.label);
-  const newEndDate = editingOfferPeriod && newDate
-    ? addWorkingDays(newDate, offerPeriodDays - 1, holidayDates)
+  const editingDateRange = editingStep !== undefined && isEditableDateRangeMilestone(editingStep.label);
+  const newEndDate = editingDateRange && newDate
+    ? addWorkingDays(newDate, selectedRangeDays - 1, holidayDates)
     : undefined;
   const calendarYears = new Set<number>();
-  if (editingOfferPeriod && offerPeriodMonth) {
+  if (editingDateRange && rangeMonth) {
     // Include the adjacent dates shown by the calendar and the year a range may end in.
-    const firstYear = Number(shiftCalendarMonth(offerPeriodMonth, -1).slice(0, 4));
-    const lastYear = Number(shiftCalendarMonth(offerPeriodMonth, 2).slice(0, 4));
+    const firstYear = Number(shiftCalendarMonth(rangeMonth, -1).slice(0, 4));
+    const lastYear = Number(shiftCalendarMonth(rangeMonth, 2).slice(0, 4));
     const startYear = Number(newDate.slice(0, 4));
-    [firstYear, lastYear, startYear, Number(newEndDate?.slice(0, 4))].forEach((year) => {
-      if (year >= 2000 && year <= 2200) calendarYears.add(year);
-    });
+    const years = [firstYear, lastYear, startYear, Number(newEndDate?.slice(0, 4))]
+      .filter((year) => year >= 2000 && year <= 2200);
+    for (const year of years) calendarYears.add(year);
+    if (!editingOfferPeriod && years.length > 0) {
+      for (let year = Math.min(...years); year <= Math.max(...years); year += 1) calendarYears.add(year);
+    }
     if (newDate.slice(5, 7) === "12" && startYear < 2200) calendarYears.add(startYear + 1);
   }
   const holidayYears = new Set([...(project ? collectTimelineYears(project) : []), ...calendarYears]);
@@ -378,7 +393,8 @@ export function TimelineDetail({
     if (!project) return "";
     const step = project.steps[stepIndex];
     const nextStep = project.steps[stepIndex + 1];
-    if (workingDays <= 1 || (isSingleDaySelectableMilestone(step) && step.isDateManuallyAdjusted)) {
+    const rangeDays = scheduledRangeDays(project, step, workingDays);
+    if ((workingDays <= 1 && rangeDays <= 1) || (isSelectableDocumentReviewMilestone(step) && step.isDateManuallyAdjusted)) {
       return formatThaiDateWithWeekday(step.scheduledDate);
     }
     if (!nextStep && !specificMethodPresentation) {
@@ -387,9 +403,8 @@ export function TimelineDetail({
         previousWorkingDate(project.processEndDate, holidayDates),
       );
     }
-    const showsDateRange = isOfferPeriodMilestone(step.label) ||
-      (!specificMethodPresentation && (isDateRangeMilestone(project, step.order) || isPresentMilestone(step.label)));
-    const rangeDays = Math.min(workingDays, step.workingDaysToNext);
+    const showsDateRange = isEditableDateRangeMilestone(step.label) ||
+      (!specificMethodPresentation && isDateRangeMilestone(project, step.order));
     if (!showsDateRange || rangeDays <= 1) {
       return formatThaiDateWithWeekday(step.scheduledDate);
     }
@@ -426,7 +441,7 @@ export function TimelineDetail({
       (step) => step.order === editContext.order,
     );
     const previousStep = project.steps[editingIndex - 1];
-    if (isOfferPeriodMilestone(project.steps[editingIndex].label) && !editContext.endDate) {
+    if (isEditableDateRangeMilestone(project.steps[editingIndex].label) && !editContext.endDate) {
       setEditError("กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด");
       return;
     }
@@ -466,7 +481,7 @@ export function TimelineDetail({
       setEditError("");
       await Swal.fire({
         title: "แก้วันที่สำเร็จ",
-        text: `ปรับขั้นตอนที่ ${editContext.order} เป็น ${editContext.endDate
+        text: `ปรับขั้นตอนที่ ${editContext.order} เป็น ${editContext.endDate && editContext.endDate !== editContext.date
           ? formatThaiDateRangeWithWeekday(editContext.date, editContext.endDate)
           : formatThaiDateWithWeekday(editContext.date)} แล้ว`,
         icon: "success",
@@ -477,6 +492,7 @@ export function TimelineDetail({
       if (caught instanceof ApiError && (
         caught.code === "MANUAL_DATE_CONFLICT" ||
         caught.code === "OFFER_PERIOD_OUT_OF_RANGE" ||
+        caught.code === "DATE_RANGE_END_BEFORE_START" ||
         caught.code === "DATE_MUST_BE_WORKING_DAY" ||
         caught.code === "INVALID_ISO_DATE"
       )) {
@@ -640,7 +656,7 @@ export function TimelineDetail({
     ? stepWorkingDays[project.steps.indexOf(editingStep)]
     : undefined;
   const previousEditingStep = editingStep ? project.steps[project.steps.indexOf(editingStep) - 1] : undefined;
-  const earliestOfferPeriodStart = previousEditingStep
+  const earliestRangeStart = previousEditingStep
     ? project.projectStatusType === "SLA_NON_COMPLIANT"
       ? previousEditingStep.scheduledDate
       : addWorkingDays(previousEditingStep.scheduledDate, 1, holidayDates)
@@ -845,8 +861,12 @@ export function TimelineDetail({
             <button className="timeline-step-edit-button print-hidden h-20 min-h-0 max-[639px]:h-14 max-[639px]:min-h-14 max-[639px]:w-max max-[639px]:justify-self-end sm:h-12 self-center rounded-lg border border-indigo-200 bg-white px-1 text-[11px] font-semibold leading-tight text-indigo-700 hover:bg-indigo-50 max-[639px]:px-2 max-[639px]:text-[10px] sm:px-3 sm:text-sm lg:h-9 lg:px-4 lg:text-base" type="button" aria-label={`แก้วันที่ ขั้นตอนที่ ${step.order}`} onClick={() => {
               setEditingOrder(step.order);
               setNewDate(step.scheduledDate);
-              setOfferPeriodDays(isOfferPeriodWorkingDays(workingDays) ? workingDays : DEFAULT_OFFER_PERIOD_WORKING_DAYS);
-              setOfferPeriodMonth(`${step.scheduledDate.slice(0, 7)}-01`);
+              if (isOfferPeriodMilestone(step.label)) {
+                setSelectedRangeDays(isOfferPeriodWorkingDays(workingDays) ? workingDays : DEFAULT_OFFER_PERIOD_WORKING_DAYS);
+              } else if (isEditableDateRangeMilestone(step.label)) {
+                setSelectedRangeDays(Math.max(1, scheduledRangeDays(project, step, workingDays)));
+              }
+              setRangeMonth(`${step.scheduledDate.slice(0, 7)}-01`);
               setEditError("");
             }}>แก้วันที่</button>
           </div>
@@ -888,8 +908,8 @@ export function TimelineDetail({
 
       {editingOrder !== null ? (
         <div className="print-hidden fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
-          <form role="dialog" aria-modal="true" aria-labelledby="timeline-date-editor-title" className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6 ${editingOfferPeriod ? "max-w-2xl" : "max-w-md"}`} onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
-            <h2 id="timeline-date-editor-title" className="text-xl font-semibold">{editingOfferPeriod ? "แก้ช่วงวันที่ขั้นตอนที่" : "แก้วันที่ขั้นตอนที่"} {editingOrder}</h2>
+          <form role="dialog" aria-modal="true" aria-labelledby="timeline-date-editor-title" className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6 ${editingDateRange ? "max-w-2xl" : "max-w-md"}`} onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
+            <h2 id="timeline-date-editor-title" className="text-xl font-semibold">{editingDateRange ? "แก้ช่วงวันที่ขั้นตอนที่" : "แก้วันที่ขั้นตอนที่"} {editingOrder}</h2>
             {project.projectStatusType === "SLA_NON_COMPLIANT" ? <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวกับขั้นตอนก่อนหน้าได้ โดยคงวันที่ที่ตั้งเองในขั้นตอนถัดไป</p> : null}
             {editingOfferPeriod ? (
               <p className="mt-3 text-sm text-slate-600">
@@ -898,18 +918,23 @@ export function TimelineDetail({
                   ? ` ระยะเดิม ${editingPeriodWorkingDays} วันทำการ กรุณาเลือกช่วงใหม่ก่อนบันทึก`
                   : ""}
               </p>
+            ) : editingDateRange ? (
+              <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวหรือช่วงหลายวันทำการ</p>
             ) : null}
-            {editingOfferPeriod && newEndDate ? (
-              <OfferPeriodCalendar
+            {editingDateRange && newEndDate ? (
+              <DateRangeCalendar
                 start={newDate}
                 end={newEndDate}
-                days={offerPeriodDays}
-                month={offerPeriodMonth}
+                days={selectedRangeDays}
+                month={rangeMonth}
                 holidays={holidayDates}
-                minDate={earliestOfferPeriodStart}
+                minDate={earliestRangeStart}
+                minimumDays={editingOfferPeriod ? MIN_OFFER_PERIOD_WORKING_DAYS : 1}
+                maximumDays={editingOfferPeriod ? MAX_OFFER_PERIOD_WORKING_DAYS : undefined}
+                defaultDaysOnStart={editingOfferPeriod ? DEFAULT_OFFER_PERIOD_WORKING_DAYS : 1}
                 loading={calendarLoading}
-                onChange={(start, days) => { setNewDate(start); setOfferPeriodDays(days); setEditError(""); }}
-                onMonthChange={setOfferPeriodMonth}
+                onChange={(start, days) => { setNewDate(start); setSelectedRangeDays(days); setEditError(""); }}
+                onMonthChange={setRangeMonth}
               />
             ) : (
               <label className="mt-5 block min-w-0 text-sm font-medium">

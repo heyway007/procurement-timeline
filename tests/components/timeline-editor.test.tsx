@@ -9,7 +9,7 @@ import {
 } from "@/lib/schedule/approved-template";
 import { adjustMilestone, buildTimeline } from "@/lib/schedule/engine";
 import { addWorkingDays } from "@/lib/schedule/date";
-import { isOfferPeriodMilestone } from "@/lib/schedule/milestone-kind";
+import { isActivityRangeMilestone, isOfferPeriodMilestone } from "@/lib/schedule/milestone-kind";
 import type { ProjectRecord } from "@/lib/projects/types";
 import { summarizeTimeline } from "@/lib/projects/timeline-summary";
 import { ApiError } from "@/lib/ui/api-client";
@@ -165,6 +165,90 @@ describe("TimelineDetail", () => {
     expect(screen.getAllByTestId("timeline-step")[periodIndex + 1]).toHaveTextContent(
       formatThaiDateWithWeekday(addWorkingDays(newEnd, 1, holidays)),
     );
+  });
+
+  it.each(BUDGET_CATEGORIES.flatMap((budgetCategory) =>
+    approvedTemplateStepsForBudgetCategory(budgetCategory)
+      .filter((step) => isActivityRangeMilestone(step.label))
+      .map((step) => ({ budgetCategory, order: step.order })),
+  ))("shows a single day or dragged range for $budgetCategory step $order", async ({ budgetCategory, order }) => {
+    const user = userEvent.setup();
+    const holidays = new Set<string>();
+    const timeline = buildTimeline(approvedTemplateStepsForBudgetCategory(budgetCategory), "2026-07-06", holidays);
+    const step = timeline.milestones[order - 1];
+    const start = step.scheduledDate;
+    let current: ProjectRecord = {
+      ...projectFixture(), budgetCategory, steps: timeline.milestones, processEndDate: timeline.processEndDate,
+    };
+    const onAdjustStep = vi.fn(async (stepOrder: number, date: string, _version: number, _shortening: boolean, _overwrite: boolean, endDate?: string) => {
+      const changed = adjustMilestone({
+        milestones: current.steps,
+        processEndDate: current.processEndDate,
+        isProcessEndManuallyAdjusted: current.isProcessEndManuallyAdjusted,
+      }, stepOrder, date, holidays, { rangeEndDate: endDate });
+      current = { ...current, steps: changed.milestones, processEndDate: changed.processEndDate, version: current.version + 1 };
+      return current;
+    });
+    render(<TimelineDetail projectId={current.id} initialProject={current} onAdjustStep={onAdjustStep} />);
+    const row = screen.getAllByTestId("timeline-step")[order - 1];
+    const edit = within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${order}` });
+
+    const initialEnd = addWorkingDays(start, step.workingDaysToNext - 1, holidays);
+    expect(within(row).getByText(formatThaiDateRangeWithWeekday(start, initialEnd))).toBeInTheDocument();
+    await user.click(edit);
+    let calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    expect(within(calendar).getByText(`${step.workingDaysToNext} วันทำการ`)).toBeInTheDocument();
+    await user.click(calendarDateButton(calendar, start));
+    expect(within(calendar).getByText("1 วันทำการ")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+
+    expect(onAdjustStep).toHaveBeenLastCalledWith(order, start, 1, false, false, start);
+    expect(within(row).getByText(formatThaiDateWithWeekday(start))).toBeInTheDocument();
+    expect(row.querySelector(".timeline-step-date")).not.toHaveTextContent(" - ");
+    expect(screen.getAllByTestId("timeline-step")[order]).toHaveTextContent(
+      formatThaiDateWithWeekday(addWorkingDays(start, 1, holidays)),
+    );
+    expect(swalFire).toHaveBeenLastCalledWith(expect.objectContaining({
+      text: `ปรับขั้นตอนที่ ${order} เป็น ${formatThaiDateWithWeekday(start)} แล้ว`,
+    }));
+
+    await user.click(edit);
+    calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    expect(within(calendar).getByText("1 วันทำการ")).toBeInTheDocument();
+    const days = budgetCategory === "ONE_TO_FIVE_MILLION" ? 6 : 3;
+    const end = addWorkingDays(start, days - 1, holidays);
+    const first = calendarDateButton(calendar, start);
+    const last = calendarDateButton(calendar, end);
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: first },
+      { target: last },
+      { keys: "[/MouseLeft]", target: last },
+    ]);
+    expect(within(calendar).getByText(`${days} วันทำการ`)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+
+    expect(onAdjustStep).toHaveBeenLastCalledWith(order, start, 2, false, false, end);
+    expect(within(row).getByText(formatThaiDateRangeWithWeekday(start, end))).toBeInTheDocument();
+    expect(screen.getAllByTestId("timeline-step")[order]).toHaveTextContent(
+      formatThaiDateWithWeekday(addWorkingDays(end, 1, holidays)),
+    );
+  });
+
+  it("displays the selected Present range when a non-SLA stage shares its last day", async () => {
+    const user = userEvent.setup();
+    const project = selectiveMethodProjectFixture();
+    const base = { milestones: project.steps, processEndDate: project.processEndDate, isProcessEndManuallyAdjusted: false };
+    const fixed = adjustMilestone(base, 9, "2026-07-31", new Set(), { allowSameDay: true, preserveManualDates: true });
+    const selected = adjustMilestone(fixed, 8, "2026-07-30", new Set(), {
+      allowSameDay: true, preserveManualDates: true, rangeEndDate: "2026-07-31",
+    });
+    render(<TimelineDetail projectId={project.id} initialProject={{
+      ...project, projectStatusType: "SLA_NON_COMPLIANT", steps: selected.milestones, processEndDate: selected.processEndDate,
+    }} />);
+    const row = screen.getAllByTestId("timeline-step")[7];
+    expect(within(row).getByText(formatThaiDateRangeWithWeekday("2026-07-30", "2026-07-31"))).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 8" }));
+    expect(within(screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" })).getByText("2 วันทำการ")).toBeInTheDocument();
   });
 
   it("drags a range across the New Year, limiting endpoints to three to five working days", async () => {
@@ -688,7 +772,7 @@ describe("TimelineDetail", () => {
       ["กำหนดขอรับ/ซื้อเอกสาร", "ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง (e-GP)"],
       ["กำหนดวันเสนอราคา (เวลา 9.00 น. - 12.00 น.)", "ยื่นเสนอราคาผ่านเว็บไซต์กรมบัญชีกลาง (e-GP)"],
       ["ตรวจสอบเอกสารเสนอราคา"],
-      ["กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", "เลือกวันใดวันหนึ่ง"],
+      ["กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)", "เลือกวันเดียวหรือช่วงวันที่"],
       ["คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา"],
       ["จัดทำเอกสาร", "รายงานการประชุมผลการพิจารณา • แบบแจ้งเหตุผลเพิ่มเติม"],
       ["จัดทำเอกสาร", "รายงานผลพิจารณา • ประกาศผู้ชนะ"],
@@ -1028,27 +1112,33 @@ describe("TimelineDetail", () => {
       <TimelineDetail
         projectId={project.id}
         initialProject={project}
-        onAdjustStep={async (order, newDate) => {
+        onAdjustStep={async (order, newDate, _version, _shortening, _overwrite, endDate) => {
           const timeline = adjustMilestone({
             milestones: project.steps,
             processEndDate: project.processEndDate,
             isProcessEndManuallyAdjusted: project.isProcessEndManuallyAdjusted,
-          }, order, newDate, new Set());
+          }, order, newDate, new Set(), { rangeEndDate: endDate });
           return { ...project, steps: timeline.milestones, processEndDate: timeline.processEndDate, version: 2 };
         }}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${order}` }));
-    await user.clear(screen.getByLabelText("วันที่ใหม่"));
-    await user.type(screen.getByLabelText("วันที่ใหม่"), "2026-07-31");
+    if (order === 9) {
+      const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+      await user.click(calendarDateButton(calendar, "2026-07-31"));
+      expect(within(calendar).getByText("1 วันทำการ")).toBeInTheDocument();
+    } else {
+      await user.clear(screen.getByLabelText("วันที่ใหม่"));
+      await user.type(screen.getByLabelText("วันที่ใหม่"), "2026-07-31");
+    }
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
 
     const rows = screen.getAllByTestId("timeline-step");
     expect(within(rows[order - 1]).getByText(selectedDate)).toBeInTheDocument();
     expect(rows[order - 1]).not.toHaveTextContent(" - ");
     expect(within(rows[order]).getByText(nextDate)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: `แก้วันที่ขั้นตอนที่ ${order}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /แก้(?:ช่วง)?วันที่ขั้นตอนที่/ })).not.toBeInTheDocument();
   });
 
   it("splits selective method steps into titles and subtitles without plus signs", () => {
@@ -1058,7 +1148,7 @@ describe("TimelineDetail", () => {
     expect(within(rows[0]).getByText("จัดทำเอกสาร")).toBeInTheDocument();
     expect(within(rows[0]).getAllByText("รายงานขอซื้อขอจ้าง • แต่งตั้งคณะกรรมการ")[0]).toBeInTheDocument();
     expect(within(rows[7]).getByText("กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)")).toHaveClass("text-lg", "font-semibold");
-    expect(within(rows[7]).getAllByText("เลือกวันใดวันหนึ่ง")[0]).toBeInTheDocument();
+    expect(within(rows[7]).getAllByText("เลือกวันเดียวหรือช่วงวันที่")[0]).toBeInTheDocument();
     const negotiationTitle = within(rows[8]).getByText("คณะกรรมการฯ พิจารณาคัดเลือกผู้ชนะ • ต่อรองราคา");
     expect(negotiationTitle).toHaveClass("text-lg", "font-semibold");
     expect(within(rows[8]).queryByText("ต่อรองราคา", { exact: true })).not.toBeInTheDocument();
@@ -1152,13 +1242,13 @@ describe("TimelineDetail", () => {
   ] as const)("updates the stage dates, durations and SLA after saving step %i", async (order, newDate, previousDays, previousDate, workingDays, slaStatus) => {
     const user = userEvent.setup();
     const project = selectiveMethodProjectFixture();
-    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={async (stepOrder, date, _version, confirmShortening) => {
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={async (stepOrder, date, _version, confirmShortening, _overwrite, endDate) => {
       if (order !== 6 && !confirmShortening) throw new ApiError("DURATION_SHORTER_THAN_TEMPLATE", "ระยะใหม่สั้นกว่าค่าแม่แบบ", 422);
       const changed = adjustMilestone({
         milestones: project.steps,
         processEndDate: project.processEndDate,
         isProcessEndManuallyAdjusted: project.isProcessEndManuallyAdjusted,
-      }, stepOrder, date, new Set());
+      }, stepOrder, date, new Set(), { rangeEndDate: endDate });
       const updated = { ...project, steps: changed.milestones, processEndDate: changed.processEndDate };
       return { ...updated, timelineSummary: summarizeTimeline(updated, new Set()) };
     }} />);
@@ -1166,8 +1256,13 @@ describe("TimelineDetail", () => {
     const summary = within(screen.getByTestId("timeline-summary"));
     expect(summary.getByText("32 วันทำการ")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${order}` }));
-    await user.clear(screen.getByLabelText("วันที่ใหม่"));
-    await user.type(screen.getByLabelText("วันที่ใหม่"), newDate);
+    if (order === 8) {
+      const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+      await user.click(calendarDateButton(calendar, newDate));
+    } else {
+      await user.clear(screen.getByLabelText("วันที่ใหม่"));
+      await user.type(screen.getByLabelText("วันที่ใหม่"), newDate);
+    }
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
 
     await waitFor(() => expect(summary.getByText(`${workingDays} วันทำการ`)).toBeInTheDocument());
@@ -1191,14 +1286,14 @@ describe("TimelineDetail", () => {
     expect(screen.queryByText(/ส่วนงานพัสดุฯ/)).not.toBeInTheDocument();
   });
 
-  it("shows the choose-one-day note for automatic Present milestone labels", () => {
+  it("shows the date selection note for automatic Present milestone labels", () => {
     render(<TimelineDetail projectId="project-1" initialProject={projectFixture()} />);
 
     expect(screen.getByText("กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)")).toBeInTheDocument();
-    expect(screen.getAllByText("เลือกวันใดวันหนึ่ง")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("เลือกวันเดียวหรือช่วงวันที่")[0]).toBeInTheDocument();
   });
 
-  it("hides the choose-one-day note after the Present milestone is manually adjusted", () => {
+  it("hides the date selection note after the Present milestone is manually adjusted", () => {
     render(
       <TimelineDetail
         projectId="project-1"
@@ -1214,7 +1309,7 @@ describe("TimelineDetail", () => {
     );
 
     expect(screen.getByText("กำหนดวันเวลาในการนำเสนอข้อเทคนิค (Present)")).toBeInTheDocument();
-    expect(screen.queryByText(/เลือกวันใดวันหนึ่ง/)).not.toBeInTheDocument();
+    expect(screen.queryByText("เลือกวันเดียวหรือช่วงวันที่")).not.toBeInTheDocument();
   });
 
   it("submits a manual date edit immediately, shows success, and then closes the editor", async () => {
@@ -1318,7 +1413,7 @@ describe("TimelineDetail", () => {
     });
   });
 
-  it("explains why a date before the previous milestone cannot be selected before submitting", async () => {
+  it("disables calendar dates before the previous milestone", async () => {
     const user = userEvent.setup();
     const onAdjustStep = vi.fn().mockResolvedValue(projectFixture());
     render(
@@ -1330,14 +1425,11 @@ describe("TimelineDetail", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 9" }));
-    await user.clear(screen.getByLabelText("วันที่ใหม่"));
-    await user.type(screen.getByLabelText("วันที่ใหม่"), "2026-07-30");
-    await user.click(screen.getByRole("button", { name: "ตกลง" }));
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "เลือกไม่ได้ เพราะวันที่ใหม่ต้องอยู่หลังขั้นตอนที่ 8",
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("วันศุกร์ 31 ก.ค. 2569");
+    const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    await user.click(within(calendar).getByRole("button", { name: "เดือนก่อนหน้า" }));
+    expect(calendarDateButton(calendar, "2026-07-30")).toBeDisabled();
+    expect(calendarDateButton(calendar, "2026-07-31")).toBeDisabled();
+    expect(calendarDateButton(calendar, "2026-08-03")).toBeEnabled();
     expect(onAdjustStep).not.toHaveBeenCalled();
   });
 

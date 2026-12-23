@@ -60,6 +60,10 @@ const knownErrors: Record<string, MappedProjectError> = {
     status: 422,
     body: { code: "DATE_RANGE_NOT_SUPPORTED", message: "ขั้นตอนนี้ไม่รองรับการแก้ไขช่วงวันที่" },
   },
+  DATE_RANGE_END_BEFORE_START: {
+    status: 422,
+    body: { code: "DATE_RANGE_END_BEFORE_START", message: "วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มต้น" },
+  },
   SIGNING_DATE_MUST_FOLLOW_WINNER_ANNOUNCEMENT: {
     status: 422,
     body: {

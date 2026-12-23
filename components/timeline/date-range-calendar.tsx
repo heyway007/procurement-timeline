@@ -5,12 +5,6 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronLeft, faChevronRight } from "@fortawesome/free-solid-svg-icons";
 import clsx from "clsx";
 import { addWorkingDays, countWorkingDayAdditions, isWorkingDay } from "@/lib/schedule/date";
-import {
-  DEFAULT_OFFER_PERIOD_WORKING_DAYS,
-  isOfferPeriodWorkingDays,
-  MAX_OFFER_PERIOD_WORKING_DAYS,
-  MIN_OFFER_PERIOD_WORKING_DAYS,
-} from "@/lib/schedule/milestone-kind";
 import { buildMonthCalendar, formatThaiDate, formatThaiDateWithWeekday, formatThaiMonthYear, shiftCalendarMonth } from "@/lib/ui/date-format";
 
 type Range = {
@@ -27,13 +21,16 @@ type DragSelection = {
   range: Range | null;
 };
 
-type OfferPeriodCalendarProps = {
+type DateRangeCalendarProps = {
   start: string;
   end: string;
   days: number;
   month: string;
   holidays: ReadonlySet<string>;
   minDate?: string;
+  minimumDays: number;
+  maximumDays?: number;
+  defaultDaysOnStart: number;
   loading: boolean;
   onChange: (start: string, days: number) => void;
   onMonthChange: (month: string) => void;
@@ -51,25 +48,30 @@ function dayAtPointer(event: PointerEvent<HTMLDivElement>): string | undefined {
   return calendarDay(target, event.currentTarget)?.dataset.rangeDate;
 }
 
-export function OfferPeriodCalendar({
+export function DateRangeCalendar({
   start,
   end,
   days,
   month,
   holidays,
   minDate,
+  minimumDays,
+  maximumDays,
+  defaultDaysOnStart,
   loading,
   onChange,
   onMonthChange,
-}: OfferPeriodCalendarProps) {
+}: DateRangeCalendarProps) {
   const [anchor, setAnchor] = useState<string | null>(null);
   const [preview, setPreview] = useState<Range | null>(null);
   const [message, setMessage] = useState("");
   const drag = useRef<DragSelection | null>(null);
   const displayed = preview ?? { start, end, days };
   const months = [month, shiftCalendarMonth(month, 1)];
-  const firstEnd = anchor && addWorkingDays(anchor, MIN_OFFER_PERIOD_WORKING_DAYS - 1, holidays);
-  const lastEnd = anchor && addWorkingDays(anchor, MAX_OFFER_PERIOD_WORKING_DAYS - 1, holidays);
+  const firstEnd = anchor && addWorkingDays(anchor, minimumDays - 1, holidays);
+  const lastEnd = anchor && maximumDays !== undefined
+    ? addWorkingDays(anchor, maximumDays - 1, holidays)
+    : undefined;
 
   function canSelectDate(date: string): boolean {
     return (!minDate || date >= minDate) && isWorkingDay(date, holidays);
@@ -80,7 +82,9 @@ export function OfferPeriodCalendar({
     const rangeEnd = first < last ? last : first;
     if (!canSelectDate(rangeStart) || !canSelectDate(rangeEnd)) return null;
     const workingDays = countWorkingDayAdditions(rangeStart, rangeEnd, holidays, true) + 1;
-    return isOfferPeriodWorkingDays(workingDays) ? { start: rangeStart, end: rangeEnd, days: workingDays } : null;
+    return workingDays >= minimumDays && (maximumDays === undefined || workingDays <= maximumDays)
+      ? { start: rangeStart, end: rangeEnd, days: workingDays }
+      : null;
   }
 
   function acceptRange(range: Range) {
@@ -103,7 +107,7 @@ export function OfferPeriodCalendar({
       setAnchor(null);
       return;
     }
-    onChange(date, DEFAULT_OFFER_PERIOD_WORKING_DAYS);
+    onChange(date, defaultDaysOnStart);
     setAnchor(date);
   }
 
@@ -146,7 +150,9 @@ export function OfferPeriodCalendar({
       if (range) {
         acceptRange(range);
       } else {
-        setMessage(`เลือกช่วงได้ ${MIN_OFFER_PERIOD_WORKING_DAYS}–${MAX_OFFER_PERIOD_WORKING_DAYS} วันทำการ`);
+        setMessage(maximumDays === undefined
+          ? "กรุณาเลือกวันทำการ"
+          : `เลือกช่วงได้ ${minimumDays}–${maximumDays} วันทำการ`);
       }
     } else if (date === session.start) {
       selectDate(date);
@@ -206,7 +212,7 @@ export function OfferPeriodCalendar({
         </div>
         <div
           className="grid touch-none select-none gap-4 sm:grid-cols-2 sm:gap-6"
-          data-testid="offer-period-calendar-days"
+          data-testid="date-range-calendar-days"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -227,7 +233,8 @@ export function OfferPeriodCalendar({
                   const isStart = displayed.start === day.iso;
                   const isEnd = displayed.end === day.iso;
                   const endpoint = isStart || isEnd;
-                  const endCandidate = Boolean(firstEnd && lastEnd && day.iso >= firstEnd && day.iso <= lastEnd && workingDay);
+                  const endCandidate = Boolean(firstEnd && day.iso >= firstEnd &&
+                    (lastEnd === undefined || day.iso <= lastEnd) && workingDay);
                   const disabled = loading || !canSelectDate(day.iso) || Boolean(anchor && day.iso > anchor && !endCandidate);
                   return (
                     <button

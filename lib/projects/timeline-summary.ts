@@ -5,9 +5,9 @@ import {
 import { countWorkingDayAdditions, isWorkingDay } from "@/lib/schedule/date";
 import {
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
+  isNegotiationMilestone,
   isPresentMilestone,
   isSelectableDocumentReviewMilestone,
-  isSelectableNegotiationMilestone,
   LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS,
   NEGOTIATION_WINDOW_WORKING_DAYS,
 } from "@/lib/schedule/milestone-kind";
@@ -49,7 +49,7 @@ function isSelectedPresent(step?: ScheduledMilestone): boolean {
 function selectedWindowMinimum(step: ScheduledMilestone, project: ProjectRecord): number | undefined {
   if (!step.isDateManuallyAdjusted) return undefined;
   if (isSelectableDocumentReviewMilestone(step)) return DOCUMENT_REVIEW_WINDOW_WORKING_DAYS;
-  if (isSelectableNegotiationMilestone(step)) {
+  if (isNegotiationMilestone(step.label)) {
     return usesLegacySpecificMethodTemplate(project)
       ? LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS
       : NEGOTIATION_WINDOW_WORKING_DAYS;
