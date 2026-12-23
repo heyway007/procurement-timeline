@@ -30,6 +30,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Swal from "sweetalert2";
+import { OfferPeriodCalendar } from "@/components/timeline/offer-period-calendar";
 import { ProjectDetailsEditor } from "@/components/timeline/project-details-editor";
 import type { ProjectRecord } from "@/lib/projects/types";
 import { formatProjectName } from "@/lib/projects/name";
@@ -69,6 +70,7 @@ import {
   formatThaiDateWithWeekday,
   isWeekendIso,
   previousWorkingDate,
+  shiftCalendarMonth,
 } from "@/lib/ui/date-format";
 
 type AdjustStep = (
@@ -293,23 +295,34 @@ export function TimelineDetail({
   const [editingOrder, setEditingOrder] = useState<number | null>(null);
   const [newDate, setNewDate] = useState("");
   const [offerPeriodDays, setOfferPeriodDays] = useState(DEFAULT_OFFER_PERIOD_WORKING_DAYS);
-  const [holidayDates, setHolidayDates] = useState<ReadonlySet<string>>(new Set());
+  const [offerPeriodMonth, setOfferPeriodMonth] = useState("");
+  const [holidayCalendar, setHolidayCalendar] = useState<{
+    dates: ReadonlySet<string>;
+    loadedYears: ReadonlySet<number>;
+  }>({ dates: new Set(), loadedYears: new Set() });
+  const holidayDates = holidayCalendar.dates;
   const [savingBidTime, setSavingBidTime] = useState(false);
   const [openStepDetails, setOpenStepDetails] = useState<number | null>(null);
   const [stepTooltipPosition, setStepTooltipPosition] = useState<StepTooltipPosition | null>(null);
   const editingStep = project?.steps.find((step) => step.order === editingOrder);
   const editingOfferPeriod = editingStep !== undefined && isOfferPeriodMilestone(editingStep.label);
-  const offerPeriodYear = editingOfferPeriod && /^\d{4}-\d{2}-\d{2}$/.test(newDate)
-    ? Number(newDate.slice(0, 4))
+  const newEndDate = editingOfferPeriod && newDate
+    ? addWorkingDays(newDate, offerPeriodDays - 1, holidayDates)
     : undefined;
-  const offerPeriodMayCrossYear = editingOfferPeriod && newDate.slice(5, 7) === "12";
-  const offerPeriodEndOptions = editingOfferPeriod && offerPeriodYear !== undefined && offerPeriodYear >= 100
-    ? Array.from({ length: MAX_OFFER_PERIOD_WORKING_DAYS - MIN_OFFER_PERIOD_WORKING_DAYS + 1 }, (_, index) => {
-        const days = MIN_OFFER_PERIOD_WORKING_DAYS + index;
-        return { days, date: addWorkingDays(newDate, days - 1, holidayDates) };
-      })
-    : [];
-  const newEndDate = offerPeriodEndOptions.find((option) => option.days === offerPeriodDays)?.date;
+  const calendarYears = new Set<number>();
+  if (editingOfferPeriod && offerPeriodMonth) {
+    // Include the adjacent dates shown by the calendar and the year a range may end in.
+    const firstYear = Number(shiftCalendarMonth(offerPeriodMonth, -1).slice(0, 4));
+    const lastYear = Number(shiftCalendarMonth(offerPeriodMonth, 2).slice(0, 4));
+    const startYear = Number(newDate.slice(0, 4));
+    [firstYear, lastYear, startYear, Number(newEndDate?.slice(0, 4))].forEach((year) => {
+      if (year >= 2000 && year <= 2200) calendarYears.add(year);
+    });
+    if (newDate.slice(5, 7) === "12" && startYear < 2200) calendarYears.add(startYear + 1);
+  }
+  const holidayYears = new Set([...(project ? collectTimelineYears(project) : []), ...calendarYears]);
+  const holidayYearsKey = [...holidayYears].sort((a, b) => a - b).join(",");
+  const calendarLoading = !initialProject && [...calendarYears].some((year) => !holidayCalendar.loadedYears.has(year));
 
   useEffect(() => {
     if (initialProject) return;
@@ -329,13 +342,9 @@ export function TimelineDetail({
   useEffect(() => {
     if (!project || initialProject) return;
     let cancelled = false;
-    const years = new Set(collectTimelineYears(project));
-    if (offerPeriodYear !== undefined && offerPeriodYear >= 2000 && offerPeriodYear <= 2200) {
-      years.add(offerPeriodYear);
-      if (offerPeriodMayCrossYear && offerPeriodYear < 2200) years.add(offerPeriodYear + 1);
-    }
-    Promise.all(
-      [...years].map((year) =>
+    const years = holidayYearsKey.split(",").filter(Boolean).map(Number);
+    Promise.allSettled(
+      years.map((year) =>
         fetch(`/api/holidays?year=${year}`)
           .then((response) => {
             handleSessionResponse(response);
@@ -345,16 +354,25 @@ export function TimelineDetail({
           .then((data) => data.holidays?.map((holiday) => holiday.date) ?? []),
       ),
     )
-      .then((years) => {
-        if (!cancelled) setHolidayDates(new Set(years.flat()));
-      })
-      .catch(() => {
-        if (!cancelled) setHolidayDates(new Set());
+      .then((results) => {
+        if (cancelled) return;
+        setHolidayCalendar((current) => {
+          const dates = new Set(current.dates);
+          results.forEach((result, index) => {
+            if (result.status !== "fulfilled") return;
+            const year = String(years[index]);
+            for (const date of dates) {
+              if (date.startsWith(year + "-")) dates.delete(date);
+            }
+            for (const date of result.value) dates.add(date);
+          });
+          return { dates, loadedYears: new Set([...current.loadedYears, ...years]) };
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [initialProject, project, offerPeriodYear, offerPeriodMayCrossYear]);
+  }, [initialProject, project, holidayYearsKey]);
 
   function formatStepScheduledDate(stepIndex: number, workingDays: number): string {
     if (!project) return "";
@@ -621,6 +639,12 @@ export function TimelineDetail({
   const editingPeriodWorkingDays = editingOfferPeriod && editingStep
     ? stepWorkingDays[project.steps.indexOf(editingStep)]
     : undefined;
+  const previousEditingStep = editingStep ? project.steps[project.steps.indexOf(editingStep) - 1] : undefined;
+  const earliestOfferPeriodStart = previousEditingStep
+    ? project.projectStatusType === "SLA_NON_COMPLIANT"
+      ? previousEditingStep.scheduledDate
+      : addWorkingDays(previousEditingStep.scheduledDate, 1, holidayDates)
+    : undefined;
 
   function closeProjectDetailsEditor() {
     setEditingProjectDetails(false);
@@ -822,6 +846,7 @@ export function TimelineDetail({
               setEditingOrder(step.order);
               setNewDate(step.scheduledDate);
               setOfferPeriodDays(isOfferPeriodWorkingDays(workingDays) ? workingDays : DEFAULT_OFFER_PERIOD_WORKING_DAYS);
+              setOfferPeriodMonth(`${step.scheduledDate.slice(0, 7)}-01`);
               setEditError("");
             }}>แก้วันที่</button>
           </div>
@@ -863,8 +888,8 @@ export function TimelineDetail({
 
       {editingOrder !== null ? (
         <div className="print-hidden fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
-          <form className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
-            <h2 className="text-xl font-semibold">{editingOfferPeriod ? "แก้ช่วงวันที่ขั้นตอนที่" : "แก้วันที่ขั้นตอนที่"} {editingOrder}</h2>
+          <form role="dialog" aria-modal="true" aria-labelledby="timeline-date-editor-title" className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6 ${editingOfferPeriod ? "max-w-2xl" : "max-w-md"}`} onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
+            <h2 id="timeline-date-editor-title" className="text-xl font-semibold">{editingOfferPeriod ? "แก้ช่วงวันที่ขั้นตอนที่" : "แก้วันที่ขั้นตอนที่"} {editingOrder}</h2>
             {project.projectStatusType === "SLA_NON_COMPLIANT" ? <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวกับขั้นตอนก่อนหน้าได้ โดยคงวันที่ที่ตั้งเองในขั้นตอนถัดไป</p> : null}
             {editingOfferPeriod ? (
               <p className="mt-3 text-sm text-slate-600">
@@ -874,28 +899,26 @@ export function TimelineDetail({
                   : ""}
               </p>
             ) : null}
-            <label className="mt-5 block min-w-0 text-sm font-medium">
-              {editingOfferPeriod ? "วันที่เริ่มต้น" : "วันที่ใหม่"}
-              <input aria-label={editingOfferPeriod ? "วันที่เริ่มต้น" : "วันที่ใหม่"} className="mt-2 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-slate-300 px-3 text-base appearance-none" type="date" value={newDate} onChange={(event) => { setNewDate(event.target.value); setEditError(""); }} required />
-            </label>
-            {editingOfferPeriod ? (
-              <label className="mt-4 block min-w-0 text-sm font-medium">
-                วันที่สิ้นสุด
-                <select
-                  aria-label="วันที่สิ้นสุด"
-                  className="mt-2 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
-                  value={offerPeriodDays}
-                  onChange={(event) => { setOfferPeriodDays(Number(event.target.value)); setEditError(""); }}
-                  disabled={!newEndDate}
-                >
-                  {offerPeriodEndOptions.map(({ days, date }) => (
-                    <option key={days} value={days}>{formatThaiDateWithWeekday(date)} · {days} วันทำการ</option>
-                  ))}
-                </select>
+            {editingOfferPeriod && newEndDate ? (
+              <OfferPeriodCalendar
+                start={newDate}
+                end={newEndDate}
+                days={offerPeriodDays}
+                month={offerPeriodMonth}
+                holidays={holidayDates}
+                minDate={earliestOfferPeriodStart}
+                loading={calendarLoading}
+                onChange={(start, days) => { setNewDate(start); setOfferPeriodDays(days); setEditError(""); }}
+                onMonthChange={setOfferPeriodMonth}
+              />
+            ) : (
+              <label className="mt-5 block min-w-0 text-sm font-medium">
+                วันที่ใหม่
+                <input aria-label="วันที่ใหม่" className="mt-2 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-slate-300 px-3 text-base appearance-none" type="date" value={newDate} onChange={(event) => { setNewDate(event.target.value); setEditError(""); }} required />
               </label>
-            ) : null}
+            )}
             {editError ? <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{editError}</p> : null}
-            <div className="mt-6 grid gap-3 sm:flex sm:justify-end"><button type="button" onClick={() => { setEditingOrder(null); setEditError(""); }} className="min-h-11 rounded-xl border px-4 py-2">ยกเลิก</button><button type="submit" className="min-h-11 rounded-xl bg-indigo-700 px-4 py-2 font-semibold text-white">ตกลง</button></div>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:flex sm:justify-end"><button type="button" onClick={() => { setEditingOrder(null); setEditError(""); }} className="min-h-11 rounded-xl border px-4 py-2">ยกเลิก</button><button type="submit" disabled={calendarLoading} className="min-h-11 rounded-xl bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-60">ตกลง</button></div>
           </form>
         </div>
       ) : null}

@@ -14,7 +14,7 @@ import type { ProjectRecord } from "@/lib/projects/types";
 import { summarizeTimeline } from "@/lib/projects/timeline-summary";
 import { ApiError } from "@/lib/ui/api-client";
 import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
-import { formatThaiDateRangeWithWeekday, formatThaiDateWithWeekday } from "@/lib/ui/date-format";
+import { formatThaiDate, formatThaiDateRangeWithWeekday, formatThaiDateWithWeekday, formatThaiMonthYear } from "@/lib/ui/date-format";
 
 vi.mock("sweetalert2", () => ({
   default: {
@@ -94,6 +94,13 @@ function smallBudgetProjectWithPresentDate(): ProjectRecord {
   };
 }
 
+function calendarDateButton(calendar: HTMLElement, date: string, holiday = false) {
+  const month = within(calendar).getByRole("group", { name: formatThaiMonthYear(date) });
+  return within(month).getByRole("button", {
+    name: formatThaiDateWithWeekday(date) + (holiday ? " (วันหยุด)" : ""),
+  });
+}
+
 describe("TimelineDetail", () => {
   it("pads an existing Timeline number in the detail and print heading", () => {
     const project = { ...projectFixture(), name: "Timeline #14" };
@@ -136,17 +143,20 @@ describe("TimelineDetail", () => {
     const row = screen.getAllByTestId("timeline-step")[periodIndex];
     expect(within(row).getByText(formatThaiDateRangeWithWeekday(period.scheduledDate, initialEnd))).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${period.order}` }));
-    expect(screen.getByLabelText("วันที่เริ่มต้น")).toHaveValue(period.scheduledDate);
-    const endSelect = screen.getByLabelText("วันที่สิ้นสุด");
-    expect(endSelect).toHaveValue("5");
-    expect(within(endSelect).getAllByRole("option").map((option) => (option as HTMLOptionElement).value)).toEqual(["3", "4", "5"]);
+    const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    expect(within(calendar).getByRole("button", { name: /วันที่เริ่มต้น/ })).toHaveTextContent(formatThaiDate(period.scheduledDate));
+    expect(within(calendar).getByRole("button", { name: /วันที่สิ้นสุด/ })).toHaveTextContent(formatThaiDate(initialEnd));
+    expect(within(calendar).getByText("5 วันทำการ")).toBeInTheDocument();
+    expect(calendarDateButton(calendar, period.scheduledDate)).toHaveAttribute("aria-pressed", "true");
+    expect(calendarDateButton(calendar, initialEnd)).toHaveAttribute("aria-pressed", "true");
+    expect(within(calendar).queryByRole("combobox")).not.toBeInTheDocument();
 
     const newStart = addWorkingDays(period.scheduledDate, 1, holidays);
     const newEnd = addWorkingDays(newStart, 2, holidays);
-    await user.clear(screen.getByLabelText("วันที่เริ่มต้น"));
-    await user.type(screen.getByLabelText("วันที่เริ่มต้น"), newStart);
-    await user.selectOptions(endSelect, "3");
-    expect(within(endSelect).getByRole("option", { name: `${formatThaiDateWithWeekday(newEnd)} · 3 วันทำการ` })).toBeInTheDocument();
+    await user.click(calendarDateButton(calendar, newStart));
+    await user.click(calendarDateButton(calendar, newEnd));
+    expect(within(calendar).getByRole("button", { name: /วันที่สิ้นสุด/ })).toHaveTextContent(formatThaiDate(newEnd));
+    expect(within(calendar).getByText("3 วันทำการ")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
 
     expect(onAdjustStep).toHaveBeenCalledWith(period.order, newStart, project.version, false, false, newEnd);
@@ -157,7 +167,7 @@ describe("TimelineDetail", () => {
     );
   });
 
-  it("offers only working-day end dates across the New Year and saves the chosen date", async () => {
+  it("drags a range across the New Year, limiting endpoints to three to five working days", async () => {
     const user = userEvent.setup();
     const budgetCategory = "ONE_TO_FIVE_MILLION";
     const startDate = "2026-12-22";
@@ -184,13 +194,23 @@ describe("TimelineDetail", () => {
       const row = (await screen.findAllByTestId("timeline-step"))[2];
       expect(await within(row).findByText(formatThaiDateRangeWithWeekday("2026-12-29", "2027-01-06"))).toBeInTheDocument();
       await user.click(within(row).getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 3" }));
-      const endSelect = screen.getByLabelText("วันที่สิ้นสุด");
-      expect(within(endSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
-        `${formatThaiDateWithWeekday("2027-01-04")} · 3 วันทำการ`,
-        `${formatThaiDateWithWeekday("2027-01-05")} · 4 วันทำการ`,
-        `${formatThaiDateWithWeekday("2027-01-06")} · 5 วันทำการ`,
-      ]);
-      await user.selectOptions(endSelect, "4");
+      const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+      const start = calendarDateButton(calendar, "2026-12-29");
+      const end = calendarDateButton(calendar, "2027-01-05");
+      await waitFor(() => expect(start).toBeEnabled());
+      await user.click(start);
+      expect(calendarDateButton(calendar, "2026-12-30")).toBeDisabled();
+      expect(calendarDateButton(calendar, "2026-12-31", true)).toBeDisabled();
+      expect(calendarDateButton(calendar, "2027-01-01", true)).toBeDisabled();
+      expect(calendarDateButton(calendar, "2027-01-04")).toBeEnabled();
+      expect(end).toBeEnabled();
+      expect(calendarDateButton(calendar, "2027-01-06")).toBeEnabled();
+      expect(calendarDateButton(calendar, "2027-01-07")).toBeDisabled();
+
+      await user.pointer([{ keys: "[MouseLeft>]", target: start }, { target: end }]);
+      expect(within(calendar).getByText("4 วันทำการ")).toBeInTheDocument();
+      expect(calendarDateButton(calendar, "2026-12-31", true)).toHaveAttribute("aria-pressed", "true");
+      await user.pointer({ keys: "[/MouseLeft]", target: end });
       await user.click(screen.getByRole("button", { name: "ตกลง" }));
 
       expect(await within(row).findByText(formatThaiDateRangeWithWeekday("2026-12-29", "2027-01-05"))).toBeInTheDocument();
@@ -202,6 +222,62 @@ describe("TimelineDetail", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("keeps a dragged offer period within the limits and allows dragging in either direction", async () => {
+    const user = userEvent.setup();
+    const project = smallBudgetProjectFixture();
+    const onAdjustStep = vi.fn().mockResolvedValue(project);
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
+    await user.click(screen.getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 3" }));
+    const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    const day = (date: string) => calendarDateButton(calendar, date);
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: day("2026-07-14") },
+      { target: day("2026-07-15") },
+      { keys: "[/MouseLeft]", target: day("2026-07-15") },
+    ]);
+    expect(within(calendar).getByText("เลือกช่วงได้ 3–5 วันทำการ")).toBeInTheDocument();
+    expect(within(calendar).getByText("5 วันทำการ")).toBeInTheDocument();
+    expect(day("2026-07-13")).toHaveAttribute("aria-pressed", "true");
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: day("2026-07-14") },
+      { target: day("2026-07-20") },
+      { target: day("2026-07-21") },
+      { keys: "[/MouseLeft]", target: day("2026-07-21") },
+    ]);
+    expect(day("2026-07-20")).toHaveAttribute("aria-pressed", "true");
+    expect(day("2026-07-21")).toHaveAttribute("aria-pressed", "false");
+    expect(within(calendar).getByText("5 วันทำการ")).toBeInTheDocument();
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: day("2026-07-20") },
+      { target: day("2026-07-15") },
+      { keys: "[/MouseLeft]", target: day("2026-07-15") },
+    ]);
+    expect(within(calendar).getByText("4 วันทำการ")).toBeInTheDocument();
+    expect(day("2026-07-14")).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+    expect(onAdjustStep).toHaveBeenCalledWith(3, "2026-07-15", project.version, false, false, "2026-07-20");
+  });
+
+  it("selects a range with the keyboard after navigating to another month", async () => {
+    const user = userEvent.setup();
+    const project = smallBudgetProjectFixture();
+    const onAdjustStep = vi.fn().mockResolvedValue(project);
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
+    await user.click(screen.getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 3" }));
+    const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    await user.click(within(calendar).getByRole("button", { name: "เดือนถัดไป" }));
+    calendarDateButton(calendar, "2026-08-03").focus();
+    await user.keyboard("{Enter}");
+    calendarDateButton(calendar, "2026-08-05").focus();
+    await user.keyboard("{Enter}");
+    expect(within(calendar).getByText("3 วันทำการ")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+    expect(onAdjustStep).toHaveBeenCalledWith(3, "2026-08-03", project.version, false, false, "2026-08-05");
   });
 
   it.each(["SLA_NON_COMPLIANT", "SLA_COMPLIANT"] as const)("rejects invalid ordering before submitting for %s", async (projectStatusType) => {

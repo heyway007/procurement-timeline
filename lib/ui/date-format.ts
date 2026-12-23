@@ -108,6 +108,11 @@ export function formatThaiMonthYear(iso: string): string {
   return thaiMonthYear.format(dateFromIso(iso));
 }
 
+export function shiftCalendarMonth(iso: string, amount: number): string {
+  const [year, month] = iso.split("-").map(Number);
+  return isoFromUtcDate(new Date(Date.UTC(year, month - 1 + amount, 1)));
+}
+
 export function buildMonthCalendar(iso: string): CalendarDay[] {
   const [year, month] = iso.split("-").map(Number);
   const firstOfMonth = new Date(Date.UTC(year, month - 1, 1));
