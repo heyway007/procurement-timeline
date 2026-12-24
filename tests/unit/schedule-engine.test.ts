@@ -61,6 +61,17 @@ describe("non-SLA manual scheduling", () => {
     expect(() => adjustMilestone(anchored, 3, "2026-07-21", new Set(), options)).toThrow("MANUAL_DATE_CONFLICT");
   });
 
+  it("moves fixed completion past a later final stage when shifting is enabled", () => {
+    const holidays = new Set(["2026-07-22"]);
+    const base = buildTimeline(template, "2026-07-06", holidays);
+    const anchored = adjustProcessEnd(base, "2026-07-20", holidays, options);
+    const changed = adjustMilestone(anchored, 3, "2026-07-21", holidays, { ...options, shiftConflictingDates: true });
+    expect(changed.milestones[2].scheduledDate).toBe("2026-07-21");
+    expect(changed.processEndDate).toBe("2026-07-29");
+    expect(changed.isProcessEndManuallyAdjusted).toBe(true);
+    expect(anchored.processEndDate).toBe("2026-07-20");
+  });
+
   it("keeps same-day anchors and actual gaps when the holiday calendar changes", () => {
     const base = buildTimeline(template, "2026-07-06", new Set());
     const changed = adjustMilestone(base, 2, "2026-07-06", new Set(), options);

@@ -480,14 +480,21 @@ export function TimelineDetail({
       const updatedProject = editContext.endDate
         ? await adjust(...args, editContext.endDate)
         : await adjust(...args);
+      const movedSavedDates = project.steps.some((step, index) =>
+        index > editingIndex && step.isDateManuallyAdjusted &&
+        step.scheduledDate !== updatedProject.steps[index]?.scheduledDate,
+      ) || (project.isProcessEndManuallyAdjusted && project.processEndDate !== updatedProject.processEndDate);
+      const savedDateLabel = editContext.endDate && editContext.endDate !== editContext.date
+        ? formatThaiDateRangeWithWeekday(editContext.date, editContext.endDate)
+        : formatThaiDateWithWeekday(editContext.date);
       setProject(updatedProject);
       setEditingOrder(null);
       setEditError("");
       await Swal.fire({
         title: "แก้วันที่สำเร็จ",
-        text: `ปรับขั้นตอนที่ ${editContext.order} เป็น ${editContext.endDate && editContext.endDate !== editContext.date
-          ? formatThaiDateRangeWithWeekday(editContext.date, editContext.endDate)
-          : formatThaiDateWithWeekday(editContext.date)} แล้ว`,
+        text: `ปรับขั้นตอนที่ ${editContext.order} เป็น ${savedDateLabel} แล้ว${movedSavedDates
+          ? " ระบบปรับกำหนดการถัดไปให้สอดคล้องกับวันที่เลือกแล้ว"
+          : ""}`,
         icon: "success",
         confirmButtonText: "ตกลง",
         confirmButtonColor: "#4338ca",
@@ -914,7 +921,7 @@ export function TimelineDetail({
         <div className="print-hidden fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
           <form role="dialog" aria-modal="true" aria-labelledby="timeline-date-editor-title" className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6 ${editingDateRange ? "max-w-2xl" : "max-w-md"}`} onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
             <h2 id="timeline-date-editor-title" className="text-xl font-semibold">{editingDateRange ? "แก้ช่วงวันที่ขั้นตอนที่" : "แก้วันที่ขั้นตอนที่"} {editingOrder}</h2>
-            {project.projectStatusType === "SLA_NON_COMPLIANT" ? <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวกับขั้นตอนก่อนหน้าได้ โดยคงวันที่ที่ตั้งเองในขั้นตอนถัดไป</p> : null}
+            {project.projectStatusType === "SLA_NON_COMPLIANT" ? <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวกับขั้นตอนก่อนหน้าได้ ระบบจะปรับวันที่ของขั้นตอนถัดไปที่ได้รับผลกระทบ</p> : null}
             {editingOfferPeriod ? (
               <p className="mt-3 text-sm text-slate-600">
                 เลือกช่วง {MIN_OFFER_PERIOD_WORKING_DAYS}–{MAX_OFFER_PERIOD_WORKING_DAYS} วันทำการ โดยนับวันเริ่มต้นและวันสิ้นสุด

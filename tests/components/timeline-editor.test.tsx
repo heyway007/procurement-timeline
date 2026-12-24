@@ -402,7 +402,7 @@ describe("TimelineDetail", () => {
     expect(onAdjustStep).not.toHaveBeenCalled();
   });
 
-  it("shows a preserved-date conflict inside the date editor without offering to overwrite", async () => {
+  it("shows a schedule validation error inside the date editor", async () => {
     const user = userEvent.setup();
     const project = { ...projectFixture(), projectStatusType: "SLA_NON_COMPLIANT" as const };
     const message = "วันที่ใหม่ขัดกับวันที่ที่ตั้งไว้ในขั้นตอนถัดไป";
@@ -412,6 +412,38 @@ describe("TimelineDetail", () => {
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
     await waitFor(() => expect(screen.getByLabelText("วันที่ใหม่").closest("form")).toHaveTextContent(message));
     expect(swalFire).not.toHaveBeenCalled();
+  });
+
+  it("saves an offer range from its own date editor and displays the shifted bid date", async () => {
+    const user = userEvent.setup();
+    const project = selectiveMethodProjectFixture();
+    const holidays = new Set<string>();
+    const options = { allowSameDay: true, preserveManualDates: true, shiftConflictingDates: true };
+    const initial = adjustMilestone({
+      milestones: project.steps, processEndDate: project.processEndDate, isProcessEndManuallyAdjusted: false,
+    }, 6, "2026-07-17", holidays, options);
+    const saved = {
+      ...project, projectStatusType: "SLA_NON_COMPLIANT" as const, steps: initial.milestones, processEndDate: initial.processEndDate,
+    };
+    const onAdjustStep = vi.fn(async (order: number, date: string, _version: number, _shortening: boolean, _overwrite: boolean, endDate?: string) => {
+      const adjusted = adjustMilestone(initial, order, date, holidays, { ...options, rangeEndDate: endDate });
+      return { ...saved, steps: adjusted.milestones, processEndDate: adjusted.processEndDate, version: saved.version + 1 };
+    });
+    render(<TimelineDetail projectId={saved.id} initialProject={saved} onAdjustStep={onAdjustStep} />);
+
+    await user.click(screen.getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 5" }));
+    const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
+    await user.click(within(calendar).getByRole("button", { name: /วันที่สิ้นสุด/ }));
+    await user.click(calendarDateButton(calendar, "2026-07-15"));
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+
+    expect(onAdjustStep).toHaveBeenCalledExactlyOnceWith(5, "2026-07-13", saved.version, false, false, "2026-07-15");
+    const rows = screen.getAllByTestId("timeline-step");
+    expect(rows[4]).toHaveTextContent(formatThaiDateRangeWithWeekday("2026-07-13", "2026-07-15"));
+    expect(rows[5]).toHaveTextContent(formatThaiDateWithWeekday("2026-07-16"));
+    expect(swalFire).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      icon: "success", text: expect.stringContaining("ระบบปรับกำหนดการถัดไป"),
+    }));
   });
 
   it.each([3, 6, 9, 14])("renders a collapsed non-SLA date range at stage %s as one date", (order) => {

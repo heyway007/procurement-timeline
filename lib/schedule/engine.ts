@@ -28,6 +28,12 @@ import {
 
 const SELECTED_DAY_WORKING_DAYS_TO_NEXT = 1;
 
+type MilestoneDateEdit = {
+  original: ScheduledTimeline;
+  index: number;
+  endDate?: string;
+};
+
 export function buildTimeline(
   template: TemplateStep[],
   startDate: string,
@@ -123,7 +129,7 @@ export function adjustMilestone(
     milestones[index].scheduledDate = newDate;
     milestones[index].isDateManuallyAdjusted = true;
     milestones[index].workingDaysToNext = workingDaysToNext;
-    if (editedActivityRange && endDate !== undefined) {
+    if (editedActivityRange && endDate !== undefined && !options.shiftConflictingDates) {
       const next = milestones[index + 1];
       const fixedNextDate = next?.isDateManuallyAdjusted
         ? next.scheduledDate
@@ -141,6 +147,7 @@ export function adjustMilestone(
       holidays,
       options,
       true,
+      options.shiftConflictingDates ? { original: timeline, index, endDate } : undefined,
     );
     if (recalculated.kind === "conflict") {
       throw new Error("MANUAL_DATE_CONFLICT");
@@ -271,22 +278,73 @@ export function recalculateWithManualAnchors(
   return recalculateAnchors(timeline, holidays, options);
 }
 
+function resolveFollowingDate(
+  previous: ScheduledMilestone,
+  previousIndex: number,
+  savedDate: string,
+  edit: MilestoneDateEdit,
+  holidays: ReadonlySet<string>,
+  allowSameDay: boolean,
+): string {
+  const previousWasEdited = previousIndex === edit.index;
+  const originalPreviousDate = edit.original.milestones[previousIndex].scheduledDate;
+  const previousMoved = previous.scheduledDate !== originalPreviousDate;
+  const endDate = previousWasEdited ? edit.endDate : undefined;
+  const inOrder = savedDate > previous.scheduledDate ||
+    (allowSameDay && savedDate === previous.scheduledDate);
+
+  if ((previousWasEdited || previousMoved) && isOfferPeriodMilestone(previous.label)) {
+    if (endDate !== undefined) return addWorkingDays(endDate, 1, holidays);
+
+    const hasValidWindow = isOfferPeriodWorkingDays(previous.workingDaysToNext);
+    const legacyDays = !hasValidWindow && !previousWasEdited && savedDate >= originalPreviousDate
+      ? countWorkingDayAdditions(originalPreviousDate, savedDate, holidays, true, true)
+      : undefined;
+    if (inOrder) {
+      const days = countWorkingDayAdditions(previous.scheduledDate, savedDate, holidays, true, true);
+      if (isOfferPeriodWorkingDays(days) || days === legacyDays) return savedDate;
+    }
+
+    const periodDays = hasValidWindow
+      ? previous.workingDaysToNext : legacyDays ?? DEFAULT_OFFER_PERIOD_WORKING_DAYS;
+    return addWorkingDays(previous.scheduledDate, periodDays, holidays);
+  }
+
+  if (inOrder) {
+    const preserveActivityRange = isActivityRangeMilestone(previous.label) &&
+      (endDate !== undefined || (previousMoved && previous.isDateManuallyAdjusted));
+    if (!preserveActivityRange) return savedDate;
+
+    const minimumDays = Math.max(0, previous.workingDaysToNext - (allowSameDay ? 1 : 0));
+    if (savedDate >= addWorkingDays(previous.scheduledDate, minimumDays, holidays)) return savedDate;
+  }
+
+  const minimumGap = allowSameDay && isWorkingDay(previous.scheduledDate, holidays) ? 0 : 1;
+  return addWorkingDays(previous.scheduledDate, Math.max(minimumGap, previous.workingDaysToNext), holidays);
+}
+
 function recalculateAnchors(
   timeline: ScheduledTimeline,
   holidays: ReadonlySet<string>,
   options: ScheduleOptions,
   preserveNonWorkingDates = false,
+  edit?: MilestoneDateEdit,
 ): ReturnType<typeof recalculateWithManualAnchors> {
   const milestones = timeline.milestones.map((item) => ({ ...item }));
   if (!preserveNonWorkingDates && !isWorkingDay(milestones[0].scheduledDate, holidays)) {
     return { kind: "conflict", order: 1 };
   }
 
-  for (let index = 1; index < milestones.length; index += 1) {
+  for (let index = Math.max(1, edit?.index ?? 1); index < milestones.length; index += 1) {
     const previous = milestones[index - 1];
     const current = milestones[index];
     if (current.isDateManuallyAdjusted) {
       try {
+        if (edit && index > edit.index) {
+          current.scheduledDate = resolveFollowingDate(
+            previous, index - 1, current.scheduledDate, edit, holidays, options.allowSameDay ?? false,
+          );
+        }
         const duration = countWorkingDayAdditions(
           previous.scheduledDate,
           current.scheduledDate,
@@ -323,9 +381,14 @@ function recalculateAnchors(
   let processEndDate = timeline.processEndDate;
   if (timeline.isProcessEndManuallyAdjusted) {
     try {
+      if (edit) {
+        processEndDate = resolveFollowingDate(
+          last, milestones.length - 1, processEndDate, edit, holidays, options.allowSameDay ?? false,
+        );
+      }
       const duration = countWorkingDayAdditions(
         last.scheduledDate,
-        timeline.processEndDate,
+        processEndDate,
         holidays,
         options.allowSameDay,
         preserveNonWorkingDates,
