@@ -66,6 +66,7 @@ import {
   MAX_OFFER_PERIOD_WORKING_DAYS,
   MIN_OFFER_PERIOD_WORKING_DAYS,
   OFFER_PERIOD_LABEL,
+  SELECTIVE_METHOD_OFFER_PERIOD_LABEL,
   type BidSubmissionTimeSlot,
 } from "@/lib/schedule/milestone-kind";
 import {
@@ -196,6 +197,9 @@ function stepPresentation(
 ): StepPresentation {
   if (budgetCategory === "SELECTIVE_METHOD" || budgetCategory === "SPECIFIC_METHOD_UNDER_500K" || budgetCategory === "SPECIFIC_METHOD_OVER_500K") {
     const presentation = SELECTIVE_METHOD_STEP_PRESENTATIONS[step.order] ?? { title: step.label };
+    if (budgetCategory === "SELECTIVE_METHOD" && step.order === 5) {
+      return { ...presentation, title: SELECTIVE_METHOD_OFFER_PERIOD_LABEL };
+    }
     return isPresentMilestone(step.label) && step.isDateManuallyAdjusted
       ? { title: presentation.title }
       : presentation;

@@ -8,6 +8,7 @@ import {
   NEGOTIATION_WINDOW_WORKING_DAYS,
   OFFER_PERIOD_LABEL,
   PRESENT_WINDOW_WORKING_DAYS,
+  SELECTIVE_METHOD_OFFER_PERIOD_LABEL,
   SELECTIVE_PRESENT_WINDOW_WORKING_DAYS,
 } from "./milestone-kind";
 
@@ -107,7 +108,7 @@ export const SELECTIVE_METHOD_TEMPLATE_STEPS = [
   { order: 2, workingDaysToNext: 1, label: "จัดทำเอกสาร รายงานการประชุมคัดเลือกรายชื่อผู้ยื่นเสนอราคา" },
   { order: 3, workingDaysToNext: 1, label: "จัดทำเอกสาร หนังสือเชิญยื่นเสนอราคาจำนวนอย่างน้อย 3 ราย" },
   { order: 4, workingDaysToNext: 1, label: "จัดส่งหนังสือเชิญยื่นเสนอราคา ทาง E-Mail" },
-  { order: 5, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: OFFER_PERIOD_LABEL },
+  { order: 5, workingDaysToNext: DEFAULT_OFFER_PERIOD_WORKING_DAYS, label: SELECTIVE_METHOD_OFFER_PERIOD_LABEL },
   { order: 6, workingDaysToNext: 1, label: "กำหนดวันยื่นเสนอราคา เวลา 8.30-16.30 น." },
   { order: 7, workingDaysToNext: DOCUMENT_REVIEW_WINDOW_WORKING_DAYS, label: "ตรวจสอบเอกสารเสนอราคา เลือกวันใดวันหนึ่ง" },
   { order: 8, workingDaysToNext: SELECTIVE_PRESENT_WINDOW_WORKING_DAYS, label: "กำหนดวันนัดในการเสนอข้อมูลทางเทคนิค (Present) เลือกวันเดียวหรือช่วงวันที่" },

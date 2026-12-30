@@ -141,7 +141,10 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
 
     const row = screen.getAllByTestId("timeline-step")[periodIndex];
-    expect(row.querySelector(".timeline-step-title")).toHaveTextContent("ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา");
+    const expectedTitle = budgetCategory === "SELECTIVE_METHOD"
+      ? "เว้นระยะเวลาในการยื่นเสนอราคา"
+      : "ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา";
+    expect(row.querySelector(".timeline-step-title")?.textContent).toBe(expectedTitle);
     expect(within(row).getByText(formatThaiDateRangeWithWeekday(period.scheduledDate, initialEnd))).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${period.order}` }));
     const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
@@ -168,15 +171,16 @@ describe("TimelineDetail", () => {
     );
   });
 
-  it.each(BUDGET_CATEGORIES)("shows the new publication period title and date range editor for an existing %s timeline", async (budgetCategory) => {
+  it.each(BUDGET_CATEGORIES)("shows the current offer period title and date range editor for an existing %s timeline", async (budgetCategory) => {
     const user = userEvent.setup();
+    const isSelective = budgetCategory === "SELECTIVE_METHOD";
+    const previousLabel = isSelective
+      ? "ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา"
+      : isProcurementMethod(budgetCategory)
+        ? "เว้นระยะเวลาในการยื่นเสนอราคา"
+        : "กำหนดขอรับ/ซื้อเอกสาร (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)";
     const template = approvedTemplateStepsForBudgetCategory(budgetCategory).map((step) =>
-      isOfferPeriodMilestone(step.label) ? {
-        ...step,
-        label: isProcurementMethod(budgetCategory)
-          ? "เว้นระยะเวลาในการยื่นเสนอราคา"
-          : "กำหนดขอรับ/ซื้อเอกสาร (ผู้สนใจสามารถดาวน์โหลดเอกสารจากเว็บไซต์กรมบัญชีกลาง)",
-      } : step,
+      isOfferPeriodMilestone(step.label) ? { ...step, label: previousLabel } : step,
     );
     const timeline = buildTimeline(template, "2026-07-06", new Set());
     const project = { ...projectFixture(), budgetCategory, steps: timeline.milestones, processEndDate: timeline.processEndDate };
@@ -185,9 +189,12 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId={project.id} initialProject={project} />);
 
     const row = screen.getAllByTestId("timeline-step")[period.order - 1];
-    expect(row.querySelector(".timeline-step-title")).toHaveTextContent("ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา");
+    const expectedTitle = isSelective
+      ? "เว้นระยะเวลาในการยื่นเสนอราคา"
+      : "ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา";
+    expect(row.querySelector(".timeline-step-title")?.textContent).toBe(expectedTitle);
     expect(within(row).getByText(formatThaiDateRangeWithWeekday(period.scheduledDate, rangeEnd))).toBeInTheDocument();
-    expect(screen.queryByText(/กำหนดขอรับ\/ซื้อเอกสาร|เว้นระยะเวลาในการยื่นเสนอราคา/)).not.toBeInTheDocument();
+    expect(within(row).queryByText(previousLabel)).not.toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: `แก้วันที่ ขั้นตอนที่ ${period.order}` }));
     expect(within(screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" })).getByText("5 วันทำการ")).toBeInTheDocument();
   });

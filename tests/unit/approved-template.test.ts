@@ -86,14 +86,14 @@ describe("approved procurement template", () => {
     expect(steps[11].label).toContain("ประกาศผู้ชนะ");
   });
 
-  it.each(BUDGET_CATEGORIES)("uses the new five-day publication period label for %s in both SLA statuses", (category) => {
+  it.each(BUDGET_CATEGORIES)("uses the method's five-day offer period in both SLA statuses for %s", (category) => {
+    const expectedPeriod = category === "SELECTIVE_METHOD"
+      ? { order: 5, label: "เว้นระยะเวลาในการยื่นเสนอราคา" }
+      : { label: expect.stringContaining("ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา") };
     for (const status of ["SLA_COMPLIANT", "SLA_NON_COMPLIANT"] as const) {
       const steps = approvedTemplateStepsForProjectStatus(status, category);
       expect(steps.filter((step) => isOfferPeriodMilestone(step.label))).toEqual([
-        expect.objectContaining({
-          label: expect.stringContaining("ระยะเวลาเผยแพร่ประกาศและเอกสารประกวดราคา"),
-          workingDaysToNext: 5,
-        }),
+        expect.objectContaining({ ...expectedPeriod, workingDaysToNext: 5 }),
       ]);
     }
   });
