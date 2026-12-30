@@ -6,6 +6,7 @@ import { countWorkingDayAdditions, isWorkingDay } from "@/lib/schedule/date";
 import {
   DOCUMENT_REVIEW_WINDOW_WORKING_DAYS,
   isNegotiationMilestone,
+  isOfferPeriodMilestone,
   isPresentMilestone,
   isSelectableDocumentReviewMilestone,
   LEGACY_SPECIFIC_NEGOTIATION_WINDOW_WORKING_DAYS,
@@ -30,6 +31,7 @@ export function summarizeTimeline(
   const slaSteps = endsAtWinner ? steps.slice(0, -1) : steps;
   const shortened = project.projectStatusType === "SLA_NON_COMPLIANT" || slaSteps.some((step, index) => {
     const next = steps[index + 1];
+    if (isOfferPeriodMilestone(step.label) && stepWorkingDays[index] === 0) return true;
     if (isSelectedPresent(step)) return false;
 
     const originalWindow = selectedWindowMinimum(step, project);

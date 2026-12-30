@@ -15,7 +15,7 @@ const template: TemplateStep[] = [
 ];
 
 describe("non-SLA manual scheduling", () => {
-  const options = { allowSameDay: true, preserveManualDates: true };
+  const options = { preserveManualDates: true, recountManualDurations: true };
 
   it("allows adjacent stages on one working date and records a zero gap", () => {
     const base = buildTimeline(template, "2026-07-06", new Set());
@@ -331,6 +331,18 @@ describe("schedule engine", () => {
       expect(changed.timeline.milestones[1].scheduledDate).toBe("2026-07-13");
       expect(changed.timeline.milestones[2].scheduledDate).toBe("2026-07-20");
     }
+  });
+
+  it("preserves SLA template durations when rescheduling around a same-day manual date", () => {
+    const base = buildTimeline(template, "2026-07-06", new Set());
+    const anchored = adjustMilestone(base, 2, "2026-07-06", new Set());
+    const changed = recalculateWithManualAnchors(anchored, new Set(["2026-07-07"]));
+
+    expect(changed).toMatchObject({ kind: "ok", timeline: { milestones: [
+      { scheduledDate: "2026-07-06", workingDaysToNext: 4 },
+      { scheduledDate: "2026-07-06", isDateManuallyAdjusted: true },
+      { scheduledDate: "2026-07-08" },
+    ] } });
   });
 
   it("recalculates a valid offer window and reports a conflict when holidays shrink a fixed bid window below three days", () => {

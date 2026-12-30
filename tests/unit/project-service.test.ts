@@ -6,6 +6,7 @@ import type {
 } from "@/lib/projects/repository";
 import { ProjectService } from "@/lib/projects/service";
 import { BUDGET_CATEGORIES } from "@/lib/projects/budget-category";
+import { PROJECT_STATUS_TYPES } from "@/lib/projects/project-status";
 import {
   APPROVED_TEMPLATE_STEPS,
   approvedTemplateStepsForBudgetCategory,
@@ -14,7 +15,13 @@ import {
 } from "@/lib/schedule/approved-template";
 import { addWorkingDays } from "@/lib/schedule/date";
 import { buildTimeline } from "@/lib/schedule/engine";
-import { isActivityRangeMilestone, isOfferPeriodMilestone, isPresentMilestone } from "@/lib/schedule/milestone-kind";
+import {
+  isActivityRangeMilestone,
+  isEditableDateRangeMilestone,
+  isOfferPeriodMilestone,
+  isPresentMilestone,
+  isSelectableDocumentReviewMilestone,
+} from "@/lib/schedule/milestone-kind";
 import type {
   ListProjectsFilter,
   NewProjectRecord,
@@ -208,11 +215,74 @@ describe("ProjectService", () => {
     expect(await service.get(project.id)).toEqual(changed);
   });
 
-  it.each(["SLA_COMPLIANT", undefined] as const)("retains strict same-day rejection for SLA status %s", async (projectStatusType) => {
-    const { service } = makeService();
-    const { project } = await service.create({ budgetCategory: "SELECTIVE_METHOD", projectStatusType, startDate: "2026-07-06" });
-    await expect(service.adjustStep(project.id, { order: 2, newDate: project.startDate, version: project.version, confirmShortening: true, confirmOverwrite: true }))
-      .rejects.toThrow("DATE_MUST_BE_AFTER_PREVIOUS");
+  it.each(BUDGET_CATEGORIES.flatMap((budgetCategory) =>
+    PROJECT_STATUS_TYPES.map((projectStatusType) => ({ budgetCategory, projectStatusType })),
+  ))("reschedules every stage on the previous date for $budgetCategory ($projectStatusType)", async ({ budgetCategory, projectStatusType }) => {
+    const holidays = new Set(["2026-12-25", "2026-12-31", "2027-01-01"]);
+    const { service } = makeService(holidays);
+    const { project } = await service.create({ budgetCategory, projectStatusType, startDate: "2026-12-23" });
+    let version = project.version;
+    for (const [index, step] of project.steps.entries()) {
+      if (index === 0) continue;
+      const newDate = project.steps[index - 1].scheduledDate;
+      const newEndDate = isEditableDateRangeMilestone(step.label)
+        ? addWorkingDays(newDate, step.workingDaysToNext - 1, holidays)
+        : undefined;
+      const changed = await service.adjustStep(project.id, {
+        order: step.order, newDate, newEndDate, version, confirmShortening: true, confirmOverwrite: true,
+      });
+
+      const dates = changed.steps.map((milestone) => milestone.scheduledDate);
+      expect(dates.slice(0, index)).toEqual(project.steps.slice(0, index).map((milestone) => milestone.scheduledDate));
+      expect(dates[index]).toBe(newDate);
+      expect(changed.timelineSummary?.stepWorkingDays[index - 1]).toBe(0);
+      let expectedDate = newDate;
+      for (const [offset, milestone] of project.steps.slice(index).entries()) {
+        const days = offset === 0 && isSelectableDocumentReviewMilestone(milestone) ? 1 : milestone.workingDaysToNext;
+        expectedDate = addWorkingDays(expectedDate, days, holidays);
+        expect(dates[index + offset + 1] ?? changed.processEndDate).toBe(expectedDate);
+      }
+      expect(await service.get(project.id)).toEqual(changed);
+      version = (await service.resetSchedule(project.id, changed.version)).version;
+    }
+  });
+
+  it.each(PROJECT_STATUS_TYPES)("keeps a shared publication and bid date when an earlier stage moves for %s", async (projectStatusType) => {
+    const holidays = new Set(["2026-12-25", "2026-12-31", "2027-01-01"]);
+    const { service } = makeService(holidays);
+    const { project } = await service.create({
+      budgetCategory: "SPECIFIC_METHOD_UNDER_500K", projectStatusType, startDate: "2026-12-23",
+    });
+    const sameDayBid = {
+      order: 4, newDate: "2026-12-28", version: project.version, confirmShortening: false, confirmOverwrite: false,
+    };
+    if (projectStatusType === "SLA_COMPLIANT") {
+      await expect(service.adjustStep(project.id, sameDayBid)).rejects.toThrow("DURATION_SHORTER_THAN_TEMPLATE");
+    }
+    const bid = await service.adjustStep(project.id, { ...sameDayBid, confirmShortening: projectStatusType === "SLA_COMPLIANT" });
+    expect(bid.steps.slice(2).map((step) => step.scheduledDate))
+      .toEqual(["2026-12-28", "2026-12-28", "2026-12-29", "2026-12-30"]);
+    expect(bid.processEndDate).toBe("2027-01-04");
+    expect(bid.timelineSummary?.slaStatus).toBe("SLA_NON_COMPLIANT");
+
+    const moved = projectStatusType === "SLA_NON_COMPLIANT"
+      ? await service.updateDetails(project.id, {
+        budgetCategory: project.budgetCategory, startDate: "2026-12-18", version: bid.version, confirmReset: false,
+      })
+      : await service.adjustStep(project.id, {
+        order: 1, newDate: "2026-12-18", version: bid.version, confirmShortening: false, confirmOverwrite: true,
+      });
+    expect(moved.steps.slice(2, 5).map((step) => step.scheduledDate))
+      .toEqual(["2026-12-22", "2026-12-22", "2026-12-23"]);
+    expect(moved.steps[2].workingDaysToNext).toBe(0);
+    expect(await service.get(project.id)).toEqual(moved);
+
+    const restored = await service.adjustStep(project.id, {
+      order: 3, newDate: "2026-12-22", newEndDate: "2026-12-24", version: moved.version,
+      confirmShortening: false, confirmOverwrite: true,
+    });
+    expect(restored.steps[2].workingDaysToNext).toBe(3);
+    expect(restored.steps[3].scheduledDate).toBe("2026-12-28");
   });
 
   it("generates project metadata and a compatibility budget when values are omitted", async () => {

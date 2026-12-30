@@ -88,7 +88,7 @@ export class ProjectService {
       ),
     });
     const recalculated = recalculateWithManualAnchors(legacyTimeline, holidays, {
-      allowSameDay: project.projectStatusType === "SLA_NON_COMPLIANT",
+      recountManualDurations: project.projectStatusType === "SLA_NON_COMPLIANT",
     });
     const timeline = recalculated.kind === "ok" ? recalculated.timeline : legacyTimeline;
     return this.replaceProjectTimeline(
@@ -154,8 +154,8 @@ export class ProjectService {
       input.newDate,
       holidays,
       {
-        allowSameDay: isNonSla,
         preserveManualDates: isNonSla,
+        recountManualDurations: isNonSla,
         shiftConflictingDates: isNonSla,
         rangeEndDate: input.newEndDate,
         // The saved 13-step specific-method template used a three-day negotiation window.
@@ -174,18 +174,17 @@ export class ProjectService {
       throw new Error("DOWNSTREAM_ADJUSTMENTS_WILL_BE_REPLACED");
     }
 
-    if (index > 0) {
+    if (!isNonSla && index > 0 && !input.confirmShortening) {
       const previous = project.steps[index - 1];
       const actualDurationToNext = countWorkingDayAdditions(
         previous.scheduledDate,
         input.newDate,
         holidays,
-        isNonSla,
+        true,
       );
       if (
-        !isNonSla && !isOfferPeriodMilestone(previous.label) &&
         actualDurationToNext < previous.workingDaysToNext &&
-        !input.confirmShortening
+        (actualDurationToNext === 0 || !isOfferPeriodMilestone(previous.label))
       ) {
         throw new Error("DURATION_SHORTER_THAN_TEMPLATE");
       }
@@ -245,10 +244,12 @@ export class ProjectService {
           holidays,
         )
         : adjustMilestone(timeline, project.steps[0].order, parsed.startDate, holidays, {
-          allowSameDay: true, preserveManualDates: true,
+          preserveManualDates: true,
+          recountManualDurations: true,
+          shiftConflictingDates: true,
         });
       scheduleStatus = recalculateWithManualAnchors(timeline, holidays, {
-        allowSameDay: projectStatusType === "SLA_NON_COMPLIANT",
+        recountManualDurations: projectStatusType === "SLA_NON_COMPLIANT",
       }).kind === "ok" ? "NORMAL" : "NEEDS_REVIEW";
     }
     const budget = parsed.budget ?? (categoryChanged
@@ -296,7 +297,7 @@ export class ProjectService {
       last.scheduledDate,
       newDate,
       holidays,
-      isNonSla,
+      true,
     );
     if (usesCurrentSpecificMethodTemplate(project)) {
       if (actualDurationToNext !== last.workingDaysToNext) {
@@ -309,7 +310,7 @@ export class ProjectService {
     }
     return this.replaceTimeline(
       project,
-      adjustProcessEnd(this.toTimeline(project), newDate, holidays, { allowSameDay: isNonSla }),
+      adjustProcessEnd(this.toTimeline(project), newDate, holidays, { recountManualDurations: isNonSla }),
       version,
       holidays,
     );
@@ -370,7 +371,7 @@ export class ProjectService {
     const holidayDates = holidays ?? await this.calendar.listHolidayDates();
     const scheduleStatus = project.projectStatusType === "SLA_NON_COMPLIANT" &&
       recalculateWithManualAnchors(timeline, holidayDates, {
-        allowSameDay: true,
+        recountManualDurations: true,
       }).kind === "conflict" ? "NEEDS_REVIEW" : "NORMAL";
     return this.replaceProjectTimeline(project, timeline, expectedVersion, scheduleStatus, holidayDates);
   }

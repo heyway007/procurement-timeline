@@ -47,7 +47,7 @@ const knownErrors: Record<string, MappedProjectError> = {
     status: 422,
     body: {
       code: "DATE_MUST_BE_AFTER_PREVIOUS",
-      message: "วันที่เลือกต้องอยู่หลังขั้นตอนก่อนหน้า",
+      message: "วันที่เลือกต้องตรงกับหรืออยู่หลังขั้นตอนก่อนหน้า",
     },
   },
   OFFER_PERIOD_OUT_OF_RANGE: {

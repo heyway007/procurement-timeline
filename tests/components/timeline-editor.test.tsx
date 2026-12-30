@@ -263,9 +263,9 @@ describe("TimelineDetail", () => {
     const user = userEvent.setup();
     const project = selectiveMethodProjectFixture();
     const base = { milestones: project.steps, processEndDate: project.processEndDate, isProcessEndManuallyAdjusted: false };
-    const fixed = adjustMilestone(base, 9, "2026-07-31", new Set(), { allowSameDay: true, preserveManualDates: true });
+    const fixed = adjustMilestone(base, 9, "2026-07-31", new Set(), { preserveManualDates: true, recountManualDurations: true });
     const selected = adjustMilestone(fixed, 8, "2026-07-30", new Set(), {
-      allowSameDay: true, preserveManualDates: true, rangeEndDate: "2026-07-31",
+      preserveManualDates: true, recountManualDurations: true, rangeEndDate: "2026-07-31",
     });
     render(<TimelineDetail projectId={project.id} initialProject={{
       ...project, projectStatusType: "SLA_NON_COMPLIANT", steps: selected.milestones, processEndDate: selected.processEndDate,
@@ -396,10 +396,37 @@ describe("TimelineDetail", () => {
     render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
     await user.click(screen.getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 2" }));
     await user.clear(screen.getByLabelText("วันที่ใหม่"));
-    await user.type(screen.getByLabelText("วันที่ใหม่"), projectStatusType === "SLA_NON_COMPLIANT" ? "2026-07-03" : project.startDate);
+    await user.type(screen.getByLabelText("วันที่ใหม่"), "2026-07-03");
     await user.click(screen.getByRole("button", { name: "ตกลง" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(projectStatusType === "SLA_NON_COMPLIANT" ? "ต้องไม่อยู่ก่อนขั้นตอนที่ 1" : "ต้องอยู่หลังขั้นตอนที่ 1");
+    expect(screen.getByRole("alert")).toHaveTextContent("ต้องตรงกับหรืออยู่หลังขั้นตอนที่ 1");
     expect(onAdjustStep).not.toHaveBeenCalled();
+  });
+
+  it("saves an SLA bid on the publication start date and displays the rescheduled review", async () => {
+    const user = userEvent.setup();
+    const project = { ...smallBudgetProjectFixture(), projectStatusType: "SLA_COMPLIANT" as const };
+    const holidays = new Set<string>();
+    const publicationStart = project.steps[2].scheduledDate;
+    const onAdjustStep = vi.fn(async (order: number, date: string) => {
+      const changed = adjustMilestone({
+        milestones: project.steps, processEndDate: project.processEndDate, isProcessEndManuallyAdjusted: false,
+      }, order, date, holidays);
+      return { ...project, steps: changed.milestones, processEndDate: changed.processEndDate, version: project.version + 1 };
+    });
+    render(<TimelineDetail projectId={project.id} initialProject={project} onAdjustStep={onAdjustStep} />);
+
+    await user.click(screen.getByRole("button", { name: "แก้วันที่ ขั้นตอนที่ 4" }));
+    await user.clear(screen.getByLabelText("วันที่ใหม่"));
+    await user.type(screen.getByLabelText("วันที่ใหม่"), publicationStart);
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+
+    expect(onAdjustStep).toHaveBeenCalledWith(4, publicationStart, project.version, false, false);
+    const rows = screen.getAllByTestId("timeline-step");
+    expect(rows[2]).toHaveTextContent("วันเดียวกับขั้นตอนถัดไป");
+    expect(rows[3].querySelector(".timeline-step-date")).toHaveTextContent(formatThaiDateWithWeekday(publicationStart));
+    expect(rows[4].querySelector(".timeline-step-date")).toHaveTextContent(
+      formatThaiDateWithWeekday(addWorkingDays(publicationStart, 1, holidays)),
+    );
   });
 
   it("shows a schedule validation error inside the date editor", async () => {
@@ -418,7 +445,7 @@ describe("TimelineDetail", () => {
     const user = userEvent.setup();
     const project = selectiveMethodProjectFixture();
     const holidays = new Set<string>();
-    const options = { allowSameDay: true, preserveManualDates: true, shiftConflictingDates: true };
+    const options = { preserveManualDates: true, recountManualDurations: true, shiftConflictingDates: true };
     const initial = adjustMilestone({
       milestones: project.steps, processEndDate: project.processEndDate, isProcessEndManuallyAdjusted: false,
     }, 6, "2026-07-17", holidays, options);
@@ -1470,7 +1497,7 @@ describe("TimelineDetail", () => {
     });
   });
 
-  it("disables calendar dates before the previous milestone", async () => {
+  it("enables the previous milestone's date in the SLA range calendar", async () => {
     const user = userEvent.setup();
     const onAdjustStep = vi.fn().mockResolvedValue(projectFixture());
     render(
@@ -1485,9 +1512,9 @@ describe("TimelineDetail", () => {
     const calendar = screen.getByRole("group", { name: "ปฏิทินเลือกช่วงวันที่" });
     await user.click(within(calendar).getByRole("button", { name: "เดือนก่อนหน้า" }));
     expect(calendarDateButton(calendar, "2026-07-30")).toBeDisabled();
-    expect(calendarDateButton(calendar, "2026-07-31")).toBeDisabled();
-    expect(calendarDateButton(calendar, "2026-08-03")).toBeEnabled();
-    expect(onAdjustStep).not.toHaveBeenCalled();
+    await user.click(calendarDateButton(calendar, "2026-07-31"));
+    await user.click(screen.getByRole("button", { name: "ตกลง" }));
+    expect(onAdjustStep).toHaveBeenCalledWith(9, "2026-07-31", 1, false, false, "2026-07-31");
   });
 
   it("resets the schedule with SweetAlert confirmation and success instead of window.confirm", async () => {

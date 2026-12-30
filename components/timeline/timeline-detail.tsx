@@ -449,10 +449,9 @@ export function TimelineDetail({
       setEditError("กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด");
       return;
     }
-    const isNonSla = project.projectStatusType === "SLA_NON_COMPLIANT";
-    if (previousStep && (editContext.date < previousStep.scheduledDate || (!isNonSla && editContext.date === previousStep.scheduledDate))) {
+    if (previousStep && editContext.date < previousStep.scheduledDate) {
       setEditError(
-        `เลือกไม่ได้ เพราะวันที่ใหม่ต้อง${isNonSla ? "ไม่อยู่ก่อน" : "อยู่หลัง"}ขั้นตอนที่ ${previousStep.order} (${formatThaiDateWithWeekday(previousStep.scheduledDate)})`,
+        `วันที่ใหม่ต้องตรงกับหรืออยู่หลังขั้นตอนที่ ${previousStep.order} (${formatThaiDateWithWeekday(previousStep.scheduledDate)})`,
       );
       return;
     }
@@ -504,6 +503,7 @@ export function TimelineDetail({
         caught.code === "MANUAL_DATE_CONFLICT" ||
         caught.code === "OFFER_PERIOD_OUT_OF_RANGE" ||
         caught.code === "DATE_RANGE_END_BEFORE_START" ||
+        caught.code === "DATE_MUST_BE_AFTER_PREVIOUS" ||
         caught.code === "DATE_MUST_BE_WORKING_DAY" ||
         caught.code === "INVALID_ISO_DATE"
       )) {
@@ -667,11 +667,6 @@ export function TimelineDetail({
     ? stepWorkingDays[project.steps.indexOf(editingStep)]
     : undefined;
   const previousEditingStep = editingStep ? project.steps[project.steps.indexOf(editingStep) - 1] : undefined;
-  const earliestRangeStart = previousEditingStep
-    ? project.projectStatusType === "SLA_NON_COMPLIANT"
-      ? previousEditingStep.scheduledDate
-      : addWorkingDays(previousEditingStep.scheduledDate, 1, holidayDates)
-    : undefined;
 
   function closeProjectDetailsEditor() {
     setEditingProjectDetails(false);
@@ -921,7 +916,7 @@ export function TimelineDetail({
         <div className="print-hidden fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
           <form role="dialog" aria-modal="true" aria-labelledby="timeline-date-editor-title" className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6 ${editingDateRange ? "max-w-2xl" : "max-w-md"}`} onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
             <h2 id="timeline-date-editor-title" className="text-xl font-semibold">{editingDateRange ? "แก้ช่วงวันที่ขั้นตอนที่" : "แก้วันที่ขั้นตอนที่"} {editingOrder}</h2>
-            {project.projectStatusType === "SLA_NON_COMPLIANT" ? <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวกับขั้นตอนก่อนหน้าได้ ระบบจะปรับวันที่ของขั้นตอนถัดไปที่ได้รับผลกระทบ</p> : null}
+            {previousEditingStep ? <p className="mt-3 text-sm text-slate-600">เลือกวันเดียวกับขั้นตอนก่อนหน้าได้ ระบบจะปรับวันที่ของขั้นตอนถัดไปที่ได้รับผลกระทบ</p> : null}
             {editingOfferPeriod ? (
               <p className="mt-3 text-sm text-slate-600">
                 เลือกช่วง {MIN_OFFER_PERIOD_WORKING_DAYS}–{MAX_OFFER_PERIOD_WORKING_DAYS} วันทำการ โดยนับวันเริ่มต้นและวันสิ้นสุด
@@ -939,7 +934,7 @@ export function TimelineDetail({
                 days={selectedRangeDays}
                 month={rangeMonth}
                 holidays={holidayDates}
-                minDate={earliestRangeStart}
+                minDate={previousEditingStep?.scheduledDate}
                 minimumDays={editingOfferPeriod ? MIN_OFFER_PERIOD_WORKING_DAYS : 1}
                 maximumDays={editingOfferPeriod ? MAX_OFFER_PERIOD_WORKING_DAYS : undefined}
                 defaultDaysOnStart={editingOfferPeriod ? DEFAULT_OFFER_PERIOD_WORKING_DAYS : 1}
